@@ -13,6 +13,7 @@ import (
 
 	igntypes "github.com/coreos/ignition/v2/config/v3_4/types"
 	clustertypes "github.com/oracle-cne/ocne/pkg/cluster/types"
+	conftypes "github.com/oracle-cne/ocne/pkg/config/types"
 	"github.com/oracle-cne/ocne/pkg/constants"
 	"github.com/oracle-cne/ocne/pkg/k8s"
 	"github.com/oracle-cne/ocne/pkg/k8s/client"
@@ -97,6 +98,14 @@ func (d *OdaInfraDriver) validateJoinConfig(controlPlaneNodes, workerNodes int) 
 	d.Config.WorkerNodes = uint16(workerNodes)
 	if int(d.Config.ControlPlaneNodes) != controlPlaneNodes || int(d.Config.WorkerNodes) != workerNodes {
 		return fmt.Errorf("requested node counts do not fit the cluster configuration")
+	}
+	// Roles that are not being joined carry no node settings, so stale values
+	// from the cached cluster or the join file cannot leak into the plan.
+	if controlPlaneNodes == 0 {
+		d.Config.Providers.OdaInfra.ControlPlaneNodes = conftypes.OdaInfraNodeGroup{}
+	}
+	if workerNodes == 0 {
+		d.Config.Providers.OdaInfra.WorkerNodes = conftypes.OdaInfraNodeGroup{}
 	}
 	if d.api == nil {
 		return fmt.Errorf("odainfra: provisioning API is required")
