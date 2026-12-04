@@ -113,6 +113,9 @@ func Start(config *types.Config, clusterConfig *types.ClusterConfig) (string, er
 			if cachedClusterConfig != nil && cachedClusterConfig.ClusterConfig.KubeVersion != clusterConfig.KubeVersion {
 				return "", fmt.Errorf("the Kubernetes version of the existing cluster is %s. The target Kubernetes version is %s", cachedClusterConfig.ClusterConfig.KubeVersion, clusterConfig.KubeVersion)
 			}
+			if clusterConfig.Provider == constants.ProviderTypeOdaInfra {
+				return "", fmt.Errorf("OdaInfra cluster %s is already recorded in the local cache; automatic resume is not implemented", clusterConfig.Name)
+			}
 		}
 	}
 	infoFuncWait := logutils.Info
