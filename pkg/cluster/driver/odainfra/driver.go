@@ -5,6 +5,7 @@ package odainfra
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net"
 	"os"
@@ -34,6 +35,7 @@ type OdaInfraDriver struct {
 	Name                 string
 	Config               *conftypes.ClusterConfig
 	api                  ProvisioningAPI
+	vmStatePath          string
 	Result               *ProvisionResult
 	KubeconfigPath       string
 	PKIInfo              *kubepki.PKIInfo
@@ -54,6 +56,11 @@ func CreateDriver(config *conftypes.Config, clusterConfig *conftypes.ClusterConf
 		return nil, err
 	}
 
+	statePath, err := vmStatePath(clusterConfig.Name)
+	if err != nil {
+		return nil, err
+	}
+
 	api, err := NewProfileClient(clusterConfig.Providers.OdaInfra)
 	if err != nil {
 		return nil, err
@@ -63,6 +70,7 @@ func CreateDriver(config *conftypes.Config, clusterConfig *conftypes.ClusterConf
 		Name:                 clusterConfig.Name,
 		Config:               clusterConfig,
 		api:                  api,
+		vmStatePath:          statePath,
 		KubeconfigPath:       kubeconfigPath,
 		UploadCertificateKey: uploadCertificateKey,
 	}, nil
@@ -318,8 +326,26 @@ func (d *OdaInfraDriver) PostInstallHelpStanza() string {
 func (d *OdaInfraDriver) Stop() error {
 	return fmt.Errorf("odainfra: stopping AppVMs is not implemented")
 }
+
+// Delete removes every AppVM recorded for the cluster. A failure leaves the
+// cluster in the cache, so delete can be retried.
 func (d *OdaInfraDriver) Delete() error {
-	return fmt.Errorf("odainfra: deleting AppVMs is not implemented")
+	vms, err := readVMState(d.vmStatePath)
+	if err != nil {
+		return fmt.Errorf("odainfra: read AppVM list %s: %w", d.vmStatePath, err)
+	}
+
+	if err := d.deleteVMs(context.Background(), vms); err != nil {
+		return err
+	}
+
+	if err := os.Remove(d.vmStatePath); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	if err := os.Remove(d.KubeconfigPath); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	return nil
 }
 func (d *OdaInfraDriver) Join(kubeconfigPath string, controlPlaneNodes, workerNodes int) error {
 	d.Result = &ProvisionResult{}

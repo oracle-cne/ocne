@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -21,6 +22,8 @@ import (
 	"github.com/oracle/oci-go-sdk/v65/common"
 	log "github.com/sirupsen/logrus"
 )
+
+var errNotFound = errors.New("not found")
 
 // Client performs signed requests against the regional DataCC API.
 // The endpoint comes from odainfra configuration or OCI region metadata.
@@ -152,10 +155,18 @@ func (c *Client) request(ctx context.Context, method, path string, query url.Val
 		return headers, fmt.Errorf("odainfra: %s %s: %w", method, path, err)
 	}
 
-	// DataCC GETs return 200. VM creation can also return 201.
-	success := response.StatusCode == http.StatusOK || (method == http.MethodPost && response.StatusCode == http.StatusCreated)
+	// DataCC GETs return 200. VM creation can also return 201. Deletion is
+	// accepted asynchronously and returns no body.
+	success := response.StatusCode == http.StatusOK || (method == http.MethodPost && response.StatusCode == http.StatusCreated) ||
+		(method == http.MethodDelete && (response.StatusCode == http.StatusAccepted || response.StatusCode == http.StatusNoContent))
+	if response.StatusCode == http.StatusNotFound {
+		return headers, fmt.Errorf("odainfra: %s %s: %w (request ID %s)", method, path, errNotFound, headers.Get("opc-request-id"))
+	}
 	if !success {
 		return headers, fmt.Errorf("odainfra: %s %s: unexpected HTTP %d (request ID %s)", method, path, response.StatusCode, headers.Get("opc-request-id"))
+	}
+	if out == nil {
+		return headers, nil
 	}
 	if err := json.NewDecoder(response.Body).Decode(out); err != nil {
 		return headers, fmt.Errorf("odainfra: decode %s %s: %w", method, path, err)
@@ -239,4 +250,13 @@ func (c *Client) GetVM(ctx context.Context, id string) (VMInstance, error) {
 	}
 
 	return vm, err
+}
+
+// DeleteVM requests asynchronous deletion. A missing VM returns errNotFound.
+func (c *Client) DeleteVM(ctx context.Context, id string) error {
+	if id == "" || strings.ContainsAny(id, "/?#") {
+		return fmt.Errorf("odainfra: invalid vmInstanceId")
+	}
+	_, err := c.request(ctx, http.MethodDelete, "/vmInstances/"+url.PathEscape(id), nil, nil, nil)
+	return err
 }

@@ -5,8 +5,12 @@ package odainfra
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
 	"fmt"
 	"net"
+	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -42,6 +46,7 @@ type ProvisioningAPI interface {
 	LookupAPI
 	CreateVM(context.Context, CreateVMInstancePayload) (CreatedVM, error)
 	GetVM(context.Context, string) (VMInstance, error)
+	DeleteVM(context.Context, string) error
 }
 
 // ProvisionResult is returned even on partial failure. IDs and work-request IDs
@@ -52,7 +57,14 @@ type ProvisionResult struct {
 	VMs            []CreatedVM
 }
 
+// savedVM is one entry of the per-cluster file that delete reads.
+type savedVM struct {
+	ID          string `json:"id"`
+	DisplayName string `json:"displayName"`
+}
+
 const (
+	deleteTimeout           = 15 * time.Minute
 	vmTimeout               = 45 * time.Minute
 	controlPlaneInitTimeout = 15 * time.Minute
 )
@@ -214,7 +226,10 @@ func (d *OdaInfraDriver) provisionVM(ctx context.Context, plan *Plan, node Node,
 	vmCtx, cancel := context.WithTimeout(ctx, vmTimeout)
 	defer cancel()
 
-	if err := createAndMonitor(vmCtx, d.api, payload, d.Result, seen); err != nil {
+	// Record the VM even when creation or monitoring fails, so delete can clean up.
+	err := createAndMonitor(vmCtx, d.api, payload, d.Result, seen)
+	d.recordVMs()
+	if err != nil {
 		return err
 	}
 
@@ -386,4 +401,98 @@ func (d *OdaInfraDriver) joinIgnition(role clustertypes.NodeRole, joinToken stri
 		return nil, err
 	}
 	return ign, nil
+}
+
+// vmStatePath is the per-cluster file listing every AppVM that start and join
+// created. Upstream ocne never reads it, so it is safe next to the shared cache.
+func vmStatePath(clusterName string) (string, error) {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(home, constants.UserConfigDir, fmt.Sprintf("odainfra-%s.json", clusterName)), nil
+}
+
+func readVMState(path string) ([]savedVM, error) {
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return nil, err
+	}
+	var vms []savedVM
+	return vms, json.Unmarshal(raw, &vms)
+}
+
+// recordVMs saves the VMs created so far, so delete can find them later.
+func (d *OdaInfraDriver) recordVMs() {
+	if err := d.saveVMs(); err != nil {
+		log.WithError(err).Warn("OdaInfra: could not record AppVM IDs; delete will not find them")
+	}
+}
+
+// saveVMs appends VMs created by this run to the state file, skipping known IDs.
+func (d *OdaInfraDriver) saveVMs() error {
+	vms, err := readVMState(d.vmStatePath)
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	known := map[string]bool{}
+	for _, vm := range vms {
+		known[vm.ID] = true
+	}
+	for _, vm := range d.Result.VMs {
+		if vm.ID != "" && !known[vm.ID] {
+			vms = append(vms, savedVM{ID: vm.ID, DisplayName: vm.DisplayName})
+		}
+	}
+	raw, err := json.MarshalIndent(vms, "", "  ")
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(filepath.Dir(d.vmStatePath), 0700); err != nil {
+		return err
+	}
+	return os.WriteFile(d.vmStatePath, raw, 0600)
+}
+
+// deleteVMs deletes each VM in order and waits for it to disappear. Each VM
+// gets its own 15-minute deadline; the first VM that is still present after
+// that fails the delete.
+func (d *OdaInfraDriver) deleteVMs(ctx context.Context, vms []savedVM) error {
+	log.Infof("OdaInfra: deleting %d AppVMs sequentially", len(vms))
+	for _, vm := range vms {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		vmCtx, cancel := context.WithTimeout(ctx, deleteTimeout)
+		err := deleteAndMonitor(vmCtx, d.api, vm)
+		cancel()
+		if err != nil {
+			return fmt.Errorf("delete %s (%s): %w", vm.DisplayName, vm.ID, err)
+		}
+	}
+	return nil
+}
+
+// deleteAndMonitor requests deletion of one VM and waits until it is gone.
+func deleteAndMonitor(ctx context.Context, api ProvisioningAPI, vm savedVM) error {
+	log.Infof("OdaInfra: deleting %s (%s)", vm.DisplayName, vm.ID)
+	if err := api.DeleteVM(ctx, vm.ID); err != nil {
+		if errors.Is(err, errNotFound) {
+			return nil
+		}
+		return err
+	}
+
+	// Poll immediately, then wait 10 seconds between completed requests.
+	delay := wait.Backoff{Duration: 10 * time.Second}.DelayFunc()
+	return delay.Until(ctx, true, true, func(ctx context.Context) (bool, error) {
+		current, err := api.GetVM(ctx, vm.ID)
+		if errors.Is(err, errNotFound) {
+			return true, nil
+		}
+		if err != nil {
+			return false, err
+		}
+		return current.LifecycleState == "DELETED", nil
+	})
 }
