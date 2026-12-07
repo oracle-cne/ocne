@@ -5,7 +5,7 @@
 %global _buildhost build-ol%{?oraclelinux}-%{?_arch}.oracle.com
 
 Name: ocne
-Version: 2.4.0
+Version: 2.4.1
 Release: 1%{dist}
 Vendor: Oracle America
 Summary: Oracle Cloud Native Environment command line interface
@@ -72,7 +72,10 @@ chmod 755 %{buildroot}%{_sysconfdir}/bash_completion.d/ocne
 %{_sysconfdir}/bash_completion.d/ocne
 
 %changelog
-* Sun Sep 06 2026 Daniel Krasinski <daniel.krasinski@oracle.com) - 2.4.0-1
+* Mon Dec 07 2026 Daniel Krasinski <daniel.krasinskI@oracle.com> - 2.4.1-1
+- BYO provider can accept custom certificates for cluster nodes
+
+* Sun Sep 06 2026 Daniel Krasinski <daniel.krasinski@oracle.com> - 2.4.0-1
 - Add Kubernetes 1.34 and 1.35
 
 * Fri Mar 13 2026 Thomas Tanaka <thomas.tanaka@oracle.com> - 2.3.3-2
