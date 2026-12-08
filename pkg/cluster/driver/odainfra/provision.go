@@ -185,7 +185,7 @@ func (d *OdaInfraDriver) prepareJoin(ctx context.Context, role clustertypes.Node
 		ip, _, _ := strings.Cut(node.Network.Address, "/")
 		hostname := strings.ToLower(node.Network.Hostname)
 		if hostnames[hostname] || addresses[ip] {
-			return nil, fmt.Errorf("node %s or IP %s is already present; vmNetworkIds must describe new, distinct VMs", hostname, ip)
+			return nil, fmt.Errorf("node %s or IP %s already exists; vmNetworkIds must describe new, distinct VMs", hostname, ip)
 		}
 		plan.Nodes[i].Name = nodeDisplayName(d.Config.Name, role, existingRoleCount+i+1)
 	}
@@ -299,7 +299,7 @@ func vmReady(vm VMInstance) (bool, error) {
 
 // monitorVM confirms each creation with at least one GET, even if POST said ACTIVE.
 func monitorVM(ctx context.Context, api ProvisioningAPI, vm *CreatedVM) error {
-	log.Infof("OdaInfra: monitoring %s (%s)", vm.DisplayName, vm.ID)
+	log.Infof("OdaInfra: %s : Monitoring", vm.DisplayName)
 
 	if err := ctx.Err(); err != nil {
 		return err
@@ -318,7 +318,7 @@ func monitorVM(ctx context.Context, api ProvisioningAPI, vm *CreatedVM) error {
 		}
 
 		if vm.LifecycleState != current.LifecycleState {
-			log.Infof("OdaInfra: %s (%s): %s", vm.DisplayName, vm.ID, current.LifecycleState)
+			log.Infof("OdaInfra: %s : %s", vm.DisplayName, strings.Title(strings.ToLower(current.LifecycleState)))
 		}
 
 		vm.LifecycleState = current.LifecycleState
@@ -353,7 +353,7 @@ func createAndMonitor(ctx context.Context, api ProvisioningAPI, payload CreateVM
 
 	if created.ID != "" || created.WorkRequestID != "" {
 		result.VMs = append(result.VMs, created)
-		log.Infof("OdaInfra: %s creation response: VM %q (work request %s)", created.DisplayName, created.ID, created.WorkRequestID)
+		log.Infof("OdaInfra: %s : Create Submitted", created.DisplayName)
 	}
 
 	if createErr != nil {
@@ -475,7 +475,7 @@ func (d *OdaInfraDriver) deleteVMs(ctx context.Context, vms []savedVM) error {
 
 // deleteAndMonitor requests deletion of one VM and waits until it is gone.
 func deleteAndMonitor(ctx context.Context, api ProvisioningAPI, vm savedVM) error {
-	log.Infof("OdaInfra: deleting %s (%s)", vm.DisplayName, vm.ID)
+	log.Infof("OdaInfra: %s : Deleting", vm.DisplayName)
 	if err := api.DeleteVM(ctx, vm.ID); err != nil {
 		if errors.Is(err, errNotFound) {
 			return nil

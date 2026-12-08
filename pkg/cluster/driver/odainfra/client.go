@@ -76,7 +76,7 @@ func resolveServiceEndpoint(provider common.ConfigurationProvider, serviceEndpoi
 	if endpoint != "" {
 		parsed, err := url.Parse(strings.TrimRight(endpoint, "/"))
 		if err != nil || (parsed.Scheme != "https" && parsed.Scheme != "http") || parsed.Hostname() == "" || parsed.User != nil || parsed.RawQuery != "" || parsed.ForceQuery || parsed.Fragment != "" {
-			return nil, fmt.Errorf("odainfra: serviceEndpoint must be an absolute HTTP(S) service URL without credentials, query or fragment")
+			return nil, fmt.Errorf("odainfra: serviceEndpoint must be an HTTP(S) URL: no user, query or fragment")
 		}
 		return parsed, nil
 	}

@@ -136,7 +136,7 @@ func Validate(cc *types.ClusterConfig) error {
 				return err
 			}
 			if path, _ := sshKeyPath(cc, g); strings.TrimSpace(path) == "" {
-				return fmt.Errorf("odainfra: sshPublicKeyPath is required for %s: set it at the top level or in %s.sshPublicKeyPath", g.Name, g.Name)
+				return fmt.Errorf("odainfra: sshPublicKeyPath is required: set it at top level or in %s", g.Name)
 			}
 		}
 		ids := g.NodeConfig.VMNetworkIDs

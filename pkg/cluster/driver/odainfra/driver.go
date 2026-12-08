@@ -17,6 +17,7 @@ import (
 
 	igntypes "github.com/coreos/ignition/v2/config/v3_4/types"
 	"github.com/oracle-cne/ocne/pkg/certificate"
+	"github.com/oracle-cne/ocne/pkg/cluster/cache"
 	"github.com/oracle-cne/ocne/pkg/cluster/driver"
 	"github.com/oracle-cne/ocne/pkg/cluster/ignition"
 	"github.com/oracle-cne/ocne/pkg/cluster/kubepki"
@@ -225,6 +226,16 @@ func (bd *OdaInfraDriver) clusterInit(guest *igntypes.Config) ([]byte, error) {
 }
 
 func (bd *OdaInfraDriver) Start() (wasRunning, skipInstall bool, err error) {
+	// The shared start code adds a cluster to the cache only after Start
+	// succeeds, so a cached cluster already exists and cannot be resumed.
+	clusterCache, err := cache.GetCache()
+	if err != nil {
+		return false, false, err
+	}
+	if clusterCache.Get(bd.Name) != nil {
+		return false, false, fmt.Errorf("OdaInfra cluster %s is already in the local cache; resume is not implemented", bd.Name)
+	}
+
 	// Keep the kubeconfig path and API endpoint for the caller, along with VM
 	// creation responses that can identify resources after a partial failure.
 	bd.Result = &ProvisionResult{KubeconfigPath: bd.KubeconfigPath}
@@ -318,7 +329,8 @@ func (d *OdaInfraDriver) GetKubeAPIServerAddress() string {
 	}
 	return host
 }
-func (d *OdaInfraDriver) DefaultCNIInterfaces() []string { return []string{customerInterface} }
+// DefaultCNIInterfaces lets Flannel select the interface for the VM's default route.
+func (d *OdaInfraDriver) DefaultCNIInterfaces() []string { return nil }
 func (d *OdaInfraDriver) ShouldAssignNodeIP() bool       { return false }
 func (d *OdaInfraDriver) PostInstallHelpStanza() string {
 	return fmt.Sprintf("Use kubectl --kubeconfig %s to access the cluster. Additional nodes may still be joining.", d.GetKubeconfigPath())
@@ -345,6 +357,7 @@ func (d *OdaInfraDriver) Delete() error {
 	if err := os.Remove(d.KubeconfigPath); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return err
 	}
+	log.Infof("OdaInfra: %s : Deleted", d.Name)
 	return nil
 }
 func (d *OdaInfraDriver) Join(kubeconfigPath string, controlPlaneNodes, workerNodes int) error {
