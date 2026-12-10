@@ -77,6 +77,8 @@ func CreateDriver(config *conftypes.Config, clusterConfig *conftypes.ClusterConf
 	}, nil
 }
 
+const customerInterface = "enp1s0"
+
 func (bd *OdaInfraDriver) ignitionForNode(role types.NodeRole, join bool, joinToken string, caCertHashes []string, guest *igntypes.Config) ([]byte, error) {
 	var ign *igntypes.Config
 	var err error
@@ -267,7 +269,7 @@ func (bd *OdaInfraDriver) Start() (wasRunning, skipInstall bool, err error) {
 
 	bd.setBootstrapAPIEndpoint(plan)
 
-	guest, err := buildGuestNetworkAndSSHIgnition(plan.Nodes[0])
+	guest, err := buildGuestIgnition(plan.Nodes[0])
 	if err != nil {
 		return false, false, err
 	}

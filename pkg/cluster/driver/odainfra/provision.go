@@ -199,7 +199,7 @@ func (d *OdaInfraDriver) provisionJoiningVMs(ctx context.Context, plan *Plan, st
 			return err
 		}
 		node := plan.Nodes[index]
-		guest, err := buildGuestNetworkAndSSHIgnition(node)
+		guest, err := buildGuestIgnition(node)
 		if err != nil {
 			return err
 		}
