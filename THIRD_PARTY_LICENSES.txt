@@ -368,39 +368,6 @@ Copyright 2015 The Go Authors. All rights reserved.
 --------------------------------- (separator) ----------------------------------
 
 == Dependency
-<<<<<<< HEAD
-github.com/containerd/containerd
-
-== License Type
-SPDX:Apache-2.0
-
-== Copyright
-Copyright 2012-2015 Docker, Inc.
-
-== Notices
-Docker
-Copyright 2012-2015 Docker, Inc.
-
-This product includes software developed at Docker, Inc. (https://www.docker.com).
-
-The following is courtesy of our legal counsel:
-
-
-Use and transfer of Docker may be subject to certain restrictions by the
-United States and other governments.
-It is your responsibility to ensure that your use and/or transfer does not
-violate applicable laws.
-
-For more information, please see https://www.bis.doc.gov
-
-See also https://www.apache.org/dev/crypto.html and/or seek legal counsel.
-
-
---------------------------------- (separator) ----------------------------------
-
-== Dependency
-=======
->>>>>>> 210852f5 (Add Kubernetes 1.34 and 1.35 for 2.4.0 release (#527))
 github.com/containerd/errdefs
 
 == License Type
@@ -1200,31 +1167,6 @@ SPDX:Apache-2.0
 
 == Copyright
 Copyright 2019 The logr Authors.
-<<<<<<< HEAD
-
---------------------------------- (separator) ----------------------------------
-
-== Dependency
-github.com/go-openapi/analysis
-
-== License Type
-SPDX:Apache-2.0
-
-== Copyright
-Copyright 2015 go-swagger maintainers
-
---------------------------------- (separator) ----------------------------------
-
-== Dependency
-github.com/go-openapi/errors
-
-== License Type
-SPDX:Apache-2.0
-
-== Copyright
-Copyright 2015 go-swagger maintainers
-=======
->>>>>>> 210852f5 (Add Kubernetes 1.34 and 1.35 for 2.4.0 release (#527))
 
 --------------------------------- (separator) ----------------------------------
 
@@ -1335,44 +1277,6 @@ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 See the License for the specific language governing permissions and
 limitations under the License.
 
-<<<<<<< HEAD
-== Copyright
-Copyright 2015 go-swagger maintainers
-
---------------------------------- (separator) ----------------------------------
-
-== Dependency
-github.com/go-openapi/runtime
-
-== License Type
-SPDX:Apache-2.0
-
-== Copyright
-Copyright 2015 go-swagger maintainers
-
---------------------------------- (separator) ----------------------------------
-
-== Dependency
-github.com/go-openapi/spec
-
-== License Type
-SPDX:Apache-2.0
-
-== Copyright
-Copyright 2015 go-swagger maintainers
-
---------------------------------- (separator) ----------------------------------
-
-== Dependency
-github.com/go-openapi/strfmt
-
-== License Type
-SPDX:Apache-2.0
-
-== Copyright
-Copyright 2015 go-swagger maintainers
-=======
->>>>>>> 210852f5 (Add Kubernetes 1.34 and 1.35 for 2.4.0 release (#527))
 
 --------------------------------- (separator) ----------------------------------
 
@@ -1394,9 +1298,6 @@ github.com/go-openapi/swag/cmdutils
 SPDX:Apache-2.0
 
 == Copyright
-<<<<<<< HEAD
-Copyright 2015 go-swagger maintainers
-=======
 Copyright 2015-2025 go-swagger maintainers
 
 --------------------------------- (separator) ----------------------------------
@@ -1508,7 +1409,6 @@ SPDX:Apache-2.0
 
 == Copyright
 Copyright 2015-2025 go-swagger maintainers
->>>>>>> 210852f5 (Add Kubernetes 1.34 and 1.35 for 2.4.0 release (#527))
 
 --------------------------------- (separator) ----------------------------------
 
@@ -1599,30 +1499,7 @@ Copyright (c) 2015-2020, Tim Heckman
 Copyright (c) 2018-2025, The Gofrs
 Copyright 2015 Tim Heckman. All rights reserved.
 Copyright 2018 The Go Authors. All rights reserved.
-<<<<<<< HEAD
-Copyright 2018-2024 The Gofrs. All rights reserved.
-
---------------------------------- (separator) ----------------------------------
-
-== Dependency
-github.com/gogo/protobuf
-
-== License Type
-SPDX:BSD-3-Clause--modified-by-Google
-
-== Copyright
-Copyright (c) 2013, The GoGo Authors. All rights reserved.
-Copyright (c) 2016, The GoGo Authors. All rights reserved.
-Copyright (c) 2018, The GoGo Authors. All rights reserved.
-Copyright 2010 The Go Authors.  All rights reserved.
-Copyright 2011 The Go Authors.  All rights reserved.
-Copyright 2012 The Go Authors.  All rights reserved.
-Copyright 2016 The Go Authors.  All rights reserved.
-Copyright 2017 The Go Authors.  All rights reserved.
-Copyright 2018 The Go Authors.  All rights reserved.
-=======
 Copyright 2018-2025 The Gofrs. All rights reserved.
->>>>>>> 210852f5 (Add Kubernetes 1.34 and 1.35 for 2.4.0 release (#527))
 
 --------------------------------- (separator) ----------------------------------
 
@@ -1638,23 +1515,6 @@ Copyright 2013 Google Inc.
 --------------------------------- (separator) ----------------------------------
 
 == Dependency
-<<<<<<< HEAD
-github.com/golang/protobuf
-
-== License Type
-SPDX:BSD-3-Clause--modified-by-Google
-
-== Copyright
-Copyright 2010 The Go Authors.  All rights reserved.
-Copyright 2010 The Go Authors. All rights reserved.
-Copyright 2018 The Go Authors. All rights reserved.
-Copyright 2019 The Go Authors. All rights reserved.
-
---------------------------------- (separator) ----------------------------------
-
-== Dependency
-=======
->>>>>>> 210852f5 (Add Kubernetes 1.34 and 1.35 for 2.4.0 release (#527))
 github.com/google/btree
 
 == License Type
@@ -1833,7 +1693,32 @@ github.com/hashicorp/go-multierror
 SPDX:MPL-2.0
 
 == Copyright
-(no copyright notices found)
+Copyright 2014 Mitchell Hashimoto mitchell.hashimoto@gmail.com
+Copyright 2015 Max Nordlund max.nordlund@gmail.com
+Copyright 2015 Mitchell Hashimoto mitchell.hashimoto@gmail.com
+Copyright 2015 Mitchell Hashimoto xmitchx@gmail.com
+Copyright 2015 Paul Hinze phinze@phinze.com
+Copyright 2015 Ryan Uber ru@ryanuber.com
+Copyright 2016 David Tolnay dtolnay@gmail.com
+Copyright 2016 GitHub noreply@github.com
+Copyright 2016 Mitchell Hashimoto mitchell.hashimoto@gmail.com
+Copyright 2016 Seth Vargo sethvargo@gmail.com
+Copyright 2017 GitHub noreply@github.com
+Copyright 2018 Brian Flad bflad417@gmail.com
+Copyright 2018 French Ben frenchben@docker.com
+Copyright 2018 GitHub noreply@github.com
+Copyright 2018 Mitchell Hashimoto mitchell.hashimoto@gmail.com
+Copyright 2019 GitHub noreply@github.com
+Copyright 2019 Matthew Hooker mwhooker@gmail.com
+Copyright 2019 Michele mdeggies@gmail.com
+Copyright 2019 Nick Ethier nethier@hashicorp.com
+Copyright 2020 GitHub noreply@github.com
+Copyright 2020 Michael Golowka 72365+pcman312@users.noreply.github.com
+Copyright 2020 Mitchell Hashimoto mitchell.hashimoto@gmail.com
+Copyright 2021 GitHub noreply@github.com
+Copyright 2021 Matthew Hooker mwhooker@gmail.com
+Copyright 2021 Michele mdeggies@gmail.com
+Copyright 2021 Seth Vargo seth@sethvargo.com
 
 --------------------------------- (separator) ----------------------------------
 
@@ -2227,8 +2112,6 @@ Copyright 2016-2017 The New York Times Company
 Copyright 2018 Klaus Post. All rights reserved.
 Copyright 2019+ Klaus Post. All rights reserved.
 Copyright 2020+ Klaus Post. All rights reserved.
-<<<<<<< HEAD
-=======
 Copyright 2025+ Klaus Post. All rights reserved.
 
 --------------------------------- (separator) ----------------------------------
@@ -2247,7 +2130,6 @@ Copyright (c) 2020 Klaus Post, released under MIT License. See LICENSE file.
 Copyright (c) 2021 Klaus Post, released under MIT License. See LICENSE file.
 Copyright (c) 2026 Klaus Post, released under MIT License. See LICENSE file.
 Copyright 2018 The Go Authors. All rights reserved.
->>>>>>> 210852f5 (Add Kubernetes 1.34 and 1.35 for 2.4.0 release (#527))
 
 --------------------------------- (separator) ----------------------------------
 
@@ -2298,20 +2180,6 @@ Copyright (c) 2013 Michael Hendricks
 --------------------------------- (separator) ----------------------------------
 
 == Dependency
-<<<<<<< HEAD
-github.com/letsencrypt/boulder
-
-== License Type
-SPDX:MPL-2.0
-
-== Copyright
-Copyright 2016 ISRG.  All rights reserved.
-
---------------------------------- (separator) ----------------------------------
-
-== Dependency
-=======
->>>>>>> 210852f5 (Add Kubernetes 1.34 and 1.35 for 2.4.0 release (#527))
 github.com/lib/pq
 
 == License Type
@@ -2347,52 +2215,13 @@ Copyright (c) 2018 Peter Lithammer
 --------------------------------- (separator) ----------------------------------
 
 == Dependency
-<<<<<<< HEAD
-github.com/mailru/easyjson
-
-== License Type
-SPDX:MIT
-
-== Copyright
-Copyright (c) 2016 Mail.Ru Group
-
---------------------------------- (separator) ----------------------------------
-
-== Dependency
-=======
->>>>>>> 210852f5 (Add Kubernetes 1.34 and 1.35 for 2.4.0 release (#527))
 github.com/masahiro331/go-xfs-filesystem
 
 == License Type
 SPDX:Apache-2.0
 
 == Copyright
-Copyright 2014 Mitchell Hashimoto mitchell.hashimoto@gmail.com
-Copyright 2015 Max Nordlund max.nordlund@gmail.com
-Copyright 2015 Mitchell Hashimoto mitchell.hashimoto@gmail.com
-Copyright 2015 Mitchell Hashimoto xmitchx@gmail.com
-Copyright 2015 Paul Hinze phinze@phinze.com
-Copyright 2015 Ryan Uber ru@ryanuber.com
-Copyright 2016 David Tolnay dtolnay@gmail.com
-Copyright 2016 GitHub noreply@github.com
-Copyright 2016 Mitchell Hashimoto mitchell.hashimoto@gmail.com
-Copyright 2016 Seth Vargo sethvargo@gmail.com
-Copyright 2017 GitHub noreply@github.com
-Copyright 2018 Brian Flad bflad417@gmail.com
-Copyright 2018 French Ben frenchben@docker.com
-Copyright 2018 GitHub noreply@github.com
-Copyright 2018 Mitchell Hashimoto mitchell.hashimoto@gmail.com
-Copyright 2019 GitHub noreply@github.com
-Copyright 2019 Matthew Hooker mwhooker@gmail.com
-Copyright 2019 Michele mdeggies@gmail.com
-Copyright 2019 Nick Ethier nethier@hashicorp.com
-Copyright 2020 GitHub noreply@github.com
-Copyright 2020 Michael Golowka 72365+pcman312@users.noreply.github.com
-Copyright 2020 Mitchell Hashimoto mitchell.hashimoto@gmail.com
-Copyright 2021 GitHub noreply@github.com
-Copyright 2021 Matthew Hooker mwhooker@gmail.com
-Copyright 2021 Michele mdeggies@gmail.com
-Copyright 2021 Seth Vargo seth@sethvargo.com
+(no copyright notices found)
 
 --------------------------------- (separator) ----------------------------------
 
@@ -2540,9 +2369,6 @@ github.com/moby/docker-image-spec
 SPDX:Apache-2.0
 
 == Copyright
-<<<<<<< HEAD
-(no copyright notices found)
-=======
 Copyright 2021 masahiro331 m_fujimura@r.recruit.co.jp
 Copyright 2021 masahiro331 mur4m4s4.331@gmail.com
 Copyright 2022 masahiro331 m_fujimura@r.recruit.co.jp
@@ -2550,7 +2376,6 @@ Copyright 2023 GitHub noreply@github.com
 Copyright 2023 masahiro331 m_fujimura@r.recruit.co.jp
 Copyright 2025 GitHub noreply@github.com
 Copyright 2026 GitHub noreply@github.com
->>>>>>> 210852f5 (Add Kubernetes 1.34 and 1.35 for 2.4.0 release (#527))
 
 --------------------------------- (separator) ----------------------------------
 
@@ -2610,65 +2435,12 @@ github.com/moby/sys/mountinfo
 SPDX:Apache-2.0
 
 == Copyright
-Copyright 2015 Ankush Agarwal ankushagarwal11@gmail.com
-Copyright 2015 Joe Gordon joe.gordon0@gmail.com
-Copyright 2015 Josh Hawn josh.hawn@docker.com
-Copyright 2015 Mary Anthony mary@docker.com
-Copyright 2015 Sven Dowideit SvenDowideit@users.noreply.github.com
-Copyright 2015 Tomas Tomecek ttomecek@redhat.com
-Copyright 2016 Aaron Lehmann aaron.lehmann@docker.com
-Copyright 2016 GitHub noreply@github.com
-Copyright 2016 Otto Kekäläinen otto@seravo.fi
-Copyright 2016 Qiang Huang h.huangqiang@huawei.com
-Copyright 2016 Stefan J. Wernli swernli@microsoft.com
-Copyright 2016 Thomas Leonard thomas.leonard@docker.com
-Copyright 2016 Victor Vieux vieux@docker.com
-Copyright 2017 Akihiro Suda suda.akihiro@lab.ntt.co.jp
-Copyright 2017 GitHub noreply@github.com
-Copyright 2017 Sebastiaan van Stijn github@gone.nl
-Copyright 2017 Stephen J Day stephen.day@docker.com
-Copyright 2017 Timothy Hobbs timothyhobbs@seznam.cz
-Copyright 2018 Alex Goodman wagoodman@gmail.com
-Copyright 2018 bevisy binbin36520@gmail.com
-Copyright 2021 GitHub noreply@github.com
-Copyright 2021 haining.cao haining.cao@daocloud.io
-Copyright 2023 Ben Lovy ben@deciduously.com
-Copyright 2023 GitHub noreply@github.com
-Copyright 2023 Paweł Gronowski pawel.gronowski@docker.com
-Copyright 2023 Sebastiaan van Stijn github@gone.nl
-Copyright 2023 arcosx arcosx@outlook.com
-Copyright 2024 Cory Snider csnider@mirantis.com
-Copyright 2024 GitHub noreply@github.com
-Copyright 2024 Paweł Gronowski pawel.gronowski@docker.com
-Copyright 2024 Sebastiaan van Stijn github@gone.nl
-
---------------------------------- (separator) ----------------------------------
-
-== Dependency
-github.com/moby/sys/user
-
-== License Type
-SPDX:Apache-2.0
-
-== Copyright
 (no copyright notices found)
 
 --------------------------------- (separator) ----------------------------------
 
 == Dependency
-github.com/moby/term
-
-== License Type
-SPDX:Apache-2.0
-
-== Copyright
-Copyright 2013-2018 Docker, Inc.
-copyright 2015 Docker, inc. Code released under the Apache 2.0 license. Docs released under Creative commons.
-
---------------------------------- (separator) ----------------------------------
-
-== Dependency
-github.com/modern-go/concurrent
+github.com/moby/sys/user
 
 == License Type
 SPDX:Apache-2.0
@@ -2797,13 +2569,38 @@ Copyright 2024 Sebastiaan van Stijn github@gone.nl
 --------------------------------- (separator) ----------------------------------
 
 == Dependency
-github.com/modern-go/reflect2
+github.com/moby/term
+
+== License Type
+SPDX:Apache-2.0
+
+== Copyright
+Copyright 2013-2018 Docker, Inc.
+copyright 2015 Docker, inc. Code released under the Apache 2.0 license. Docs released under Creative commons.
+
+--------------------------------- (separator) ----------------------------------
+
+== Dependency
+github.com/modern-go/concurrent
 
 == License Type
 SPDX:Apache-2.0
 
 == Copyright
 (no copyright notices found)
+
+--------------------------------- (separator) ----------------------------------
+
+== Dependency
+github.com/modern-go/reflect2
+
+== License Type
+SPDX:Apache-2.0
+
+== Copyright
+Copyright 2018 GitHub noreply@github.com
+Copyright 2018 Tao Wen taowen@gmail.com
+Copyright 2018 kr1sten0 zhqy0807@gmail.com
 
 --------------------------------- (separator) ----------------------------------
 
@@ -2919,18 +2716,7 @@ github.com/opencontainers/selinux
 SPDX:Apache-2.0
 
 == Copyright
-Copyright 2018 GitHub noreply@github.com
-Copyright 2018 Justin Santa Barbara justinsb@google.com
-Copyright 2018 Tao Wen taowen@gmail.com
-Copyright 2018 nextzhou nextzhou@gmail.com
-Copyright 2020 Aaron Simmons paleozogt@gmail.com
-Copyright 2020 GitHub noreply@github.com
-Copyright 2020 Mikko Ylinen mikko.ylinen@intel.com
-Copyright 2020 xueyuan zhangxueyuan@ayang.com
-Copyright 2021 GitHub noreply@github.com
-Copyright 2021 Tao Wen taowen@chengfayun.com
-Copyright 2024 Tonis Tiigi tonistiigi@gmail.com
-Copyright 2025 GitHub noreply@github.com
+(no copyright notices found)
 
 --------------------------------- (separator) ----------------------------------
 
@@ -3130,10 +2916,7 @@ SPDX:Apache-2.0
 
 == Copyright
 Copyright 2009 The Go Authors. All rights reserved.
-<<<<<<< HEAD
-=======
 Copyright 2023 pjbgf
->>>>>>> 210852f5 (Add Kubernetes 1.34 and 1.35 for 2.4.0 release (#527))
 
 --------------------------------- (separator) ----------------------------------
 
@@ -3394,7 +3177,7 @@ github.com/santhosh-tekuri/jsonschema/v6
 SPDX:Apache-2.0
 
 == Copyright
-(no copyright notices found)
+Copyright (C) 2004, 2006 The Linux Foundation and its contributors.
 
 --------------------------------- (separator) ----------------------------------
 
@@ -3484,11 +3267,7 @@ github.com/sigstore/protobuf-specs
 SPDX:Apache-2.0
 
 == Copyright
-<<<<<<< HEAD
-Copyright 2021 The Sigstore Authors.
-=======
 Copyright 2022 The Sigstore Authors.
->>>>>>> 210852f5 (Add Kubernetes 1.34 and 1.35 for 2.4.0 release (#527))
 
 --------------------------------- (separator) ----------------------------------
 
@@ -3648,10 +3427,7 @@ github.com/stefanberger/go-pkcs11uri
 SPDX:Apache-2.0
 
 == Copyright
-Copyright 2024 GitHub noreply@github.com
-Copyright 2024 Santhosh Kumar Tekuri santhosh.tekuri@gmail.com
-Copyright 2025 GitHub noreply@github.com
-Copyright 2025 Santhosh Kumar Tekuri santhosh.tekuri@gmail.com
+(no copyright notices found)
 
 --------------------------------- (separator) ----------------------------------
 
@@ -3844,32 +3620,6 @@ Copyright (c) 2014 youmark
 --------------------------------- (separator) ----------------------------------
 
 == Dependency
-<<<<<<< HEAD
-go.mongodb.org/mongo-driver
-
-== License Type
-SPDX:Apache-2.0
-
-== Copyright
-Copyright (C) MongoDB, Inc. 2017-present.
-Copyright (C) MongoDB, Inc. 2022-present.
-
---------------------------------- (separator) ----------------------------------
-
-== Dependency
-go.mozilla.org/pkcs7
-
-== License Type
-SPDX:MIT
-
-== Copyright
-Copyright (c) 2015 Andrew Smith
-
---------------------------------- (separator) ----------------------------------
-
-== Dependency
-=======
->>>>>>> 210852f5 (Add Kubernetes 1.34 and 1.35 for 2.4.0 release (#527))
 go.opentelemetry.io/auto/sdk
 
 == License Type
@@ -3894,8 +3644,6 @@ Copyright 2021 Vladimir Bauer vbauerster@gmail.com
 Copyright 2022 Vladimir Bauer vbauerster@gmail.com
 Copyright 2023 Vladimir Bauer vbauerster@gmail.com
 Copyright 2024 Vladimir Bauer vbauerster@gmail.com
-<<<<<<< HEAD
-=======
 Copyright 2025 GitHub noreply@github.com
 Copyright 2025 Kian-Meng Ang kianmeng@cpan.org
 Copyright 2025 Mustafa Bayar bayarmustafa92@gmail.com
@@ -3904,7 +3652,6 @@ Copyright 2026 GitHub noreply@github.com
 Copyright 2026 Solaris-star 820622658@qq.com
 Copyright 2026 Vladimir Bauer vbauerster@gmail.com
 Copyright 2026 Vladimir Bauer vbauerster@users.noreply.github.com
->>>>>>> 210852f5 (Add Kubernetes 1.34 and 1.35 for 2.4.0 release (#527))
 
 --------------------------------- (separator) ----------------------------------
 
@@ -4148,11 +3895,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 
 == Copyright
-<<<<<<< HEAD
-(no copyright notices found)
-=======
 Copyright 2009 The Go Authors.
->>>>>>> 210852f5 (Add Kubernetes 1.34 and 1.35 for 2.4.0 release (#527))
 
 --------------------------------- (separator) ----------------------------------
 
@@ -4396,18 +4139,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 
 == Copyright
-<<<<<<< HEAD
-Copyright (c) 2016-2017 Uber Technologies, Inc.
-Copyright (c) 2017 Uber Technologies, Inc.
-Copyright (c) 2021 The Jaeger Authors.
 Copyright 2009 The Go Authors.
-Copyright 2014 gRPC authors.
-Copyright 2017, OpenCensus Authors
-Copyright 2023 The Go Authors. All rights reserved.
-Copyright The OpenTelemetry Authors
-=======
-Copyright 2009 The Go Authors.
->>>>>>> 210852f5 (Add Kubernetes 1.34 and 1.35 for 2.4.0 release (#527))
 
 --------------------------------- (separator) ----------------------------------
 
@@ -4919,10 +4651,6 @@ SPDX:MIT
 
 == Copyright
 Copyright (c) 2016 Uber Technologies, Inc.
-<<<<<<< HEAD
-Copyright (c) 2016-2017 Uber Technologies, Inc.
-=======
->>>>>>> 210852f5 (Add Kubernetes 1.34 and 1.35 for 2.4.0 release (#527))
 Copyright (c) 2016-2022 Uber Technologies, Inc.
 Copyright (c) 2016-2024 Uber Technologies, Inc.
 Copyright (c) 2017 Uber Technologies, Inc.
@@ -5091,77 +4819,7 @@ Copyright 2017 The Go Authors. All rights reserved.
 Copyright 2018 The Go Authors. All rights reserved.
 Copyright 2019 The Go Authors. All rights reserved.
 Copyright 2024 The Go Authors. All rights reserved.
-<<<<<<< HEAD
-Copyright 2025 The Go Authors. All rights reserved.
-
-== Patents
-Additional IP Rights Grant (Patents)
-
-"This implementation" means the copyrightable works distributed by
-Google as part of the Go project.
-
-Google hereby grants to You a perpetual, worldwide, non-exclusive,
-no-charge, royalty-free, irrevocable (except as stated in this section)
-patent license to make, have made, use, offer to sell, sell, import,
-transfer and otherwise run, modify and propagate the contents of this
-implementation of Go, where such license applies only to those patent
-claims, both currently owned or controlled by Google and acquired in
-the future, licensable by Google that are necessarily infringed by this
-implementation of Go.  This grant does not include claims that would be
-infringed only as a consequence of further modification of this
-implementation.  If you or your agent or exclusive licensee institute or
-order or agree to the institution of patent litigation against any
-entity (including a cross-claim or counterclaim in a lawsuit) alleging
-that this implementation of Go or any code incorporated within this
-implementation of Go constitutes direct or contributory patent
-infringement, or inducement of patent infringement, then any patent
-rights granted to you under this License for this implementation of Go
-shall terminate as of the date such litigation is filed.
-
-
---------------------------------- (separator) ----------------------------------
-
-== Dependency
-golang.org/x/exp
-
-== License Type
-=== BSD-3-Clause--modified-by-Google-7998cb33
-Copyright 2009 The Go Authors.
-
-Redistribution and use in source and binary forms, with or without
-modification, are permitted provided that the following conditions are
-met:
-
-   * Redistributions of source code must retain the above copyright
-notice, this list of conditions and the following disclaimer.
-   * Redistributions in binary form must reproduce the above
-copyright notice, this list of conditions and the following disclaimer
-in the documentation and/or other materials provided with the
-distribution.
-   * Neither the name of Google LLC nor the names of its
-contributors may be used to endorse or promote products derived from
-this software without specific prior written permission.
-
-THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
-"AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
-LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
-A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
-OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
-SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
-LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
-DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
-THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
-(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
-OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
-
-
-
-== Copyright
-Copyright 2009 The Go Authors.
-Copyright 2021 The Go Authors. All rights reserved.
-=======
 Copyright 2026 The Go Authors. All rights reserved.
->>>>>>> 210852f5 (Add Kubernetes 1.34 and 1.35 for 2.4.0 release (#527))
 
 == Patents
 Additional IP Rights Grant (Patents)
@@ -5794,11 +5452,8 @@ Copyright 2021 gRPC authors.
 Copyright 2022 gRPC authors.
 Copyright 2023 gRPC authors.
 Copyright 2024 gRPC authors.
-<<<<<<< HEAD
-=======
 Copyright 2025 gRPC authors.
 Copyright 2026 gRPC authors.
->>>>>>> 210852f5 (Add Kubernetes 1.34 and 1.35 for 2.4.0 release (#527))
 
 == Notices
 Copyright 2014 gRPC authors.
@@ -5834,6 +5489,7 @@ Copyright 2020 The Go Authors. All rights reserved.
 Copyright 2022 The Go Authors. All rights reserved.
 Copyright 2023 The Go Authors. All rights reserved.
 Copyright 2024 The Go Authors. All rights reserved.
+Copyright 2025 The Go Authors. All rights reserved.
 
 == Patents
 Additional IP Rights Grant (Patents)
@@ -6183,10 +5839,7 @@ Copyright 2016 The Kubernetes Authors.
 Copyright 2019 The Kubernetes Authors.
 Copyright 2022 The Kubernetes Authors.
 Copyright 2023 The Kubernetes Authors.
-<<<<<<< HEAD
-=======
 Copyright 2025 The Kubernetes Authors.
->>>>>>> 210852f5 (Add Kubernetes 1.34 and 1.35 for 2.4.0 release (#527))
 
 --------------------------------- (separator) ----------------------------------
 
@@ -6210,11 +5863,8 @@ SPDX:Apache-2.0
 == Copyright
 Copyright 2013 Google Inc. All Rights Reserved.
 Copyright 2014 The Kubernetes Authors.
-<<<<<<< HEAD
-=======
 Copyright 2019 The Kubernetes Authors.
 Copyright 2020 Intel Corporation.
->>>>>>> 210852f5 (Add Kubernetes 1.34 and 1.35 for 2.4.0 release (#527))
 Copyright 2021 The Kubernetes Authors.
 Copyright 2022 The Kubernetes Authors.
 Copyright 2023 The Kubernetes Authors.
@@ -6277,6 +5927,7 @@ Copyright 2021 The Kubernetes Authors.
 Copyright 2022 The Kubernetes Authors.
 Copyright 2023 The Kubernetes Authors.
 Copyright 2024 The Kubernetes Authors.
+Copyright 2025 The Kubernetes Authors.
 
 --------------------------------- (separator) ----------------------------------
 
@@ -6376,6 +6027,7 @@ Copyright 2021 The Kubernetes Authors.
 Copyright 2022 The Kubernetes Authors.
 Copyright 2023 The Kubernetes Authors.
 Copyright 2024 The Kubernetes Authors.
+Copyright 2025 The Kubernetes Authors.
 
 --------------------------------- (separator) ----------------------------------
 
