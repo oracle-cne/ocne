@@ -109,6 +109,7 @@ func GetSystemContext(arch string) *types.SystemContext {
 		rootPath = path.Join(homedir, constants.UserConfigDir, constants.UserContainerConfigDir)
 	}
 	return &types.SystemContext{
+		AuthFilePath:                 os.Getenv("REGISTRY_AUTH_FILE"),
 		RootForImplicitAbsolutePaths: rootPath,
 		OSChoice:                     "linux",
 		ArchitectureChoice:           archMap[arch],
@@ -352,6 +353,7 @@ func Copy(src string, dest string, arch string, imageSelection copy.ImageListSel
 	copyOpts := &copy.Options{
 		ReportWriter:       os.Stdout,
 		SourceCtx:          systemCtx,
+		DestinationCtx:     &types.SystemContext{AuthFilePath: systemCtx.AuthFilePath},
 		ImageListSelection: imageSelection,
 	}
 	_, err = copy.Image(
