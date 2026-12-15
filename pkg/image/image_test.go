@@ -9,6 +9,14 @@ import (
 	"github.com/stretchr/testify/assert"
 )
 
+func TestGetSystemContextRegistryAuthFile(t *testing.T) {
+	t.Setenv("REGISTRY_AUTH_FILE", "")
+	assert.Empty(t, GetSystemContext("").AuthFilePath)
+
+	t.Setenv("REGISTRY_AUTH_FILE", "registry-auth.json")
+	assert.Equal(t, "registry-auth.json", GetSystemContext("").AuthFilePath)
+}
+
 func TestManifest(t *testing.T) {
 	ArchTest(t, "aarch64")
 	ArchTest(t, "x86_64")
