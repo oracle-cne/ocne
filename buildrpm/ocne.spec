@@ -5,7 +5,7 @@
 %global _buildhost build-ol%{?oraclelinux}-%{?_arch}.oracle.com
 
 Name: ocne
-Version: 2.4.1
+Version: 2.4.2
 Release: 1%{dist}
 Vendor: Oracle America
 Summary: Oracle Cloud Native Environment command line interface
@@ -72,6 +72,10 @@ chmod 755 %{buildroot}%{_sysconfdir}/bash_completion.d/ocne
 %{_sysconfdir}/bash_completion.d/ocne
 
 %changelog
+* Tue Dec 22 2026 Daniel Krasinski <daniel.krasinski@oracle.com> - 2.4.2-1
+- Add Oracle Database Appliance provider
+- Account for REGISTRY_AUTH_FILE environment variable
+
 * Mon Dec 07 2026 Daniel Krasinski <daniel.krasinskI@oracle.com> - 2.4.1-1
 - BYO provider can accept custom certificates for cluster nodes
 
