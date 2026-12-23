@@ -23,6 +23,55 @@ import (
 	log "github.com/sirupsen/logrus"
 )
 
+type dataCCRequest struct {
+	operationName string
+	method        string
+	path          string
+	query         url.Values
+	body          []byte
+	token         string
+	readBody      bool
+}
+
+type dataCCRequestFields struct {
+	ContentType   string        `contributesTo:"header" name:"Content-Type"`
+	OpcRetryToken *string       `contributesTo:"header" name:"opc-retry-token"`
+	Body          io.ReadCloser `mandatory:"false" contributesTo:"body" encoding:"binary"`
+}
+
+type dataCCResponse struct {
+	RawResponse *http.Response
+	Body        json.RawMessage `presentIn:"body"`
+}
+
+func (r dataCCRequest) HTTPRequest(method, path string, _ *common.OCIReadSeekCloser, extraHeaders map[string]string) (http.Request, error) {
+	fields := dataCCRequestFields{ContentType: "application/json"}
+
+	if r.body != nil {
+		// Pass the already-marshaled JSON through unchanged.
+		fields.Body = io.NopCloser(bytes.NewReader(r.body))
+	}
+
+	if r.token != "" {
+		fields.OpcRetryToken = &r.token
+	}
+
+	req, err := common.MakeDefaultHTTPRequestWithTaggedStructAndExtraHeaders(method, path, fields, extraHeaders)
+	if err != nil {
+		return http.Request{}, err
+	}
+
+	req.URL.RawQuery = r.query.Encode()
+
+	return req, nil
+}
+
+func (dataCCRequest) BinaryRequestBody() (*common.OCIReadSeekCloser, bool) { return nil, false }
+
+func (dataCCRequest) RetryPolicy() *common.RetryPolicy { return nil }
+
+func (r dataCCResponse) HTTPResponse() *http.Response { return r.RawResponse }
+
 var errNotFound = errors.New("not found")
 
 // Client performs signed requests against the regional DataCC API.
@@ -53,10 +102,12 @@ func NewClient(provider common.ConfigurationProvider, serviceEndpoint string) (*
 	baseClient.Host = host.String()
 	baseClient.BasePath = "20251101"
 	if endpoint.Path != "" {
-		// Add the override's path before the SDK signs the request.
 		baseClient.Interceptor = func(req *http.Request) error {
-			req.URL.RawPath = endpoint.EscapedPath() + req.URL.EscapedPath()
-			req.URL.Path = endpoint.Path + req.URL.Path
+			// Copy the URL so a 401 replay starts with the SDK's prepended path.
+			requestURL := *req.URL
+			requestURL.RawPath = endpoint.EscapedPath() + req.URL.EscapedPath()
+			requestURL.Path = endpoint.Path + req.URL.Path
+			req.URL = &requestURL
 			return nil
 		}
 	}
@@ -127,52 +178,79 @@ func NewProfileClient(config types.OdaInfraProvider) (*Client, error) {
 	return NewClient(provider, config.ServiceEndpoint)
 }
 
-func (c *Client) get(ctx context.Context, path string, query url.Values, out any) (http.Header, error) {
-	return c.request(ctx, http.MethodGet, path, query, nil, out)
+func (c *Client) get(ctx context.Context, operationName, path string, query url.Values, out any) (http.Header, error) {
+	return c.request(ctx, operationName, http.MethodGet, path, query, nil, out)
 }
 
-func (c *Client) request(ctx context.Context, method, path string, query url.Values, body io.Reader, out any) (http.Header, error) {
-	req, err := http.NewRequestWithContext(ctx, method, "/"+c.baseClient.BasePath+path, body)
-	if err != nil {
-		return nil, err
+func (c *Client) request(ctx context.Context, operationName, method, path string, query url.Values, body []byte, out any) (http.Header, error) {
+	var token string
+	if method == http.MethodPost {
+		token = common.RetryToken()
 	}
 
-	req.URL.RawQuery = query.Encode()
-	req.Header.Set("Accept", "application/json")
-	if body != nil {
-		req.Header.Set("Content-Type", "application/json")
+	request := dataCCRequest{
+		operationName: operationName,
+		method:        method,
+		path:          path,
+		query:         query,
+		body:          body,
+		token:         token,
+		readBody:      out != nil,
 	}
-
-	// CallWithDetails sends one request, including when using a session token.
-	response, err := c.baseClient.CallWithDetails(ctx, req, common.ClientCallDetails{Signer: c.baseClient.Signer})
+	result, err := common.Retry(ctx, request, c.callDataCC, common.DefaultRetryPolicy())
+	response, _ := result.(dataCCResponse)
 	var headers http.Header
-	if response != nil {
-		defer response.Body.Close()
-		headers = response.Header
+	if response.RawResponse != nil {
+		headers = response.RawResponse.Header
+		if response.RawResponse.StatusCode == http.StatusNotFound {
+			return headers, fmt.Errorf("odainfra: %s %s: %w (request ID %s)", method, path, errNotFound, headers.Get("opc-request-id"))
+		}
 	}
 
 	if err != nil {
 		return headers, fmt.Errorf("odainfra: %s %s: %w", method, path, err)
 	}
 
-	// DataCC GETs return 200. VM creation can also return 201. Deletion is
-	// accepted asynchronously and returns no body.
-	success := response.StatusCode == http.StatusOK || (method == http.MethodPost && response.StatusCode == http.StatusCreated) ||
-		(method == http.MethodDelete && (response.StatusCode == http.StatusAccepted || response.StatusCode == http.StatusNoContent))
-	if response.StatusCode == http.StatusNotFound {
-		return headers, fmt.Errorf("odainfra: %s %s: %w (request ID %s)", method, path, errNotFound, headers.Get("opc-request-id"))
-	}
-	if !success {
-		return headers, fmt.Errorf("odainfra: %s %s: unexpected HTTP %d (request ID %s)", method, path, response.StatusCode, headers.Get("opc-request-id"))
-	}
 	if out == nil {
 		return headers, nil
 	}
-	if err := json.NewDecoder(response.Body).Decode(out); err != nil {
+	if err := json.Unmarshal(response.Body, out); err != nil {
 		return headers, fmt.Errorf("odainfra: decode %s %s: %w", method, path, err)
 	}
 
 	return headers, nil
+}
+
+// callDataCC sends one attempt for any of the raw DataCC operations.
+func (c *Client) callDataCC(ctx context.Context, request common.OCIRequest, body *common.OCIReadSeekCloser, extraHeaders map[string]string) (common.OCIResponse, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	raw := request.(dataCCRequest)
+	req, err := raw.HTTPRequest(raw.method, raw.path, body, extraHeaders)
+	if err != nil {
+		return nil, err
+	}
+	httpResponse, err := c.baseClient.CallWithServiceAndOperationName(ctx, &req, "baseinfra", raw.operationName)
+	defer common.CloseBodyIfValid(httpResponse)
+	response := dataCCResponse{RawResponse: httpResponse}
+	if err != nil {
+		return response, common.PostProcessServiceError(err, "Baseinfra", raw.operationName, "")
+	}
+
+	// DataCC GETs return 200. VM creation can also return 201. Deletion is
+	// accepted asynchronously and returns no body.
+	status := httpResponse.StatusCode
+	success := status == http.StatusOK || (raw.method == http.MethodPost && status == http.StatusCreated) ||
+		(raw.method == http.MethodDelete && (status == http.StatusAccepted || status == http.StatusNoContent))
+	if !success {
+		return response, fmt.Errorf("unexpected HTTP %d (request ID %s)", status, httpResponse.Header.Get("opc-request-id"))
+	}
+	if raw.readBody {
+		// Keep the body on the attempt result until common.Retry returns.
+		err = common.UnmarshalResponse(httpResponse, &response)
+	}
+	return response, err
 }
 
 func (c *Client) ListImages(ctx context.Context, compartmentID string) ([]Image, error) {
@@ -182,7 +260,7 @@ func (c *Client) ListImages(ctx context.Context, compartmentID string) ([]Image,
 		var collection struct {
 			Items []Image `json:"items"`
 		}
-		headers, err := c.get(ctx, "/instanceImages", query, &collection)
+		headers, err := c.get(ctx, "ListInstanceImages", "/instanceImages", query, &collection)
 		if err != nil {
 			return nil, err
 		}
@@ -203,7 +281,7 @@ func (c *Client) GetNetwork(ctx context.Context, id string) (VMClusterNetwork, e
 
 	var network VMClusterNetwork
 
-	_, err := c.get(ctx, "/vmClusterNetworks/"+url.PathEscape(id), nil, &network)
+	_, err := c.get(ctx, "GetVmClusterNetwork", "/vmClusterNetworks/"+url.PathEscape(id), nil, &network)
 	if err == nil && network.ID != id {
 		err = fmt.Errorf("odainfra: returned network id %q does not match %q", network.ID, id)
 	}
@@ -213,7 +291,7 @@ func (c *Client) GetNetwork(ctx context.Context, id string) (VMClusterNetwork, e
 
 // CreateVM accepts the documented 201 and the 200 observed from deployed DataCC
 // endpoints, each with a VmInstance body. An ID is required for monitoring.
-// Failed requests are never retried here.
+// All attempts for one create share a retry token.
 func (c *Client) CreateVM(ctx context.Context, payload CreateVMInstancePayload) (CreatedVM, error) {
 	var created CreatedVM
 
@@ -226,7 +304,7 @@ func (c *Client) CreateVM(ctx context.Context, payload CreateVMInstancePayload) 
 		return created, err
 	}
 
-	headers, err := c.request(ctx, http.MethodPost, "/vmInstances", nil, bytes.NewReader(body), &created.VMInstance)
+	headers, err := c.request(ctx, "CreateVmInstance", http.MethodPost, "/vmInstances", nil, body, &created.VMInstance)
 	created.WorkRequestID = headers.Get("opc-work-request-id")
 
 	log.WithFields(log.Fields{"displayName": payload.DisplayName, "vmId": created.ID, "workRequestId": created.WorkRequestID, "lifecycleState": created.LifecycleState}).Debug("OdaInfra: decoded AppVM creation response")
@@ -244,7 +322,7 @@ func (c *Client) GetVM(ctx context.Context, id string) (VMInstance, error) {
 		return vm, fmt.Errorf("odainfra: invalid vmInstanceId")
 	}
 
-	_, err := c.get(ctx, "/vmInstances/"+url.PathEscape(id), nil, &vm)
+	_, err := c.get(ctx, "GetVmInstance", "/vmInstances/"+url.PathEscape(id), nil, &vm)
 	if err == nil && vm.ID != id {
 		err = fmt.Errorf("odainfra: returned VM id %q does not match %q", vm.ID, id)
 	}
@@ -257,6 +335,6 @@ func (c *Client) DeleteVM(ctx context.Context, id string) error {
 	if id == "" || strings.ContainsAny(id, "/?#") {
 		return fmt.Errorf("odainfra: invalid vmInstanceId")
 	}
-	_, err := c.request(ctx, http.MethodDelete, "/vmInstances/"+url.PathEscape(id), nil, nil, nil)
+	_, err := c.request(ctx, "DeleteVmInstance", http.MethodDelete, "/vmInstances/"+url.PathEscape(id), nil, nil, nil)
 	return err
 }
