@@ -47,7 +47,10 @@ require (
 	sigs.k8s.io/yaml v1.6.0
 )
 
-require sigs.k8s.io/cluster-api/api v1.14.0
+require (
+	github.com/vincent-petithory/dataurl v1.0.0
+	sigs.k8s.io/cluster-api/api v1.14.0
+)
 
 require (
 	dario.cat/mergo v1.0.2 // indirect
@@ -221,7 +224,6 @@ require (
 	github.com/vbatts/tar-split v0.12.3 // indirect
 	github.com/vbauerster/cupwriter v0.0.4 // indirect
 	github.com/vbauerster/mpb/v8 v8.15.2 // indirect
-	github.com/vincent-petithory/dataurl v1.0.0 // indirect
 	github.com/x448/float16 v0.8.4 // indirect
 	github.com/xanzy/ssh-agent v0.3.3 // indirect
 	github.com/xlab/treeprint v1.2.0 // indirect

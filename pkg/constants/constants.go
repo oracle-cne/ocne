@@ -76,6 +76,7 @@ const (
 	// Provider Types
 	ProviderTypeLibvirt = "libvirt"
 	ProviderTypeOCI     = "oci"
+	ProviderTypeOdaInfra  = "odainfra"
 	ProviderTypeOlvm    = "olvm"
 	ProviderTypeNone    = "none"
 

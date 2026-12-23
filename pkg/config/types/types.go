@@ -170,11 +170,39 @@ type CertificateInformation struct {
 	State   string `yaml:"state"`
 }
 
+// OdaInfraNodeGroup holds the settings for one role (control plane or worker).
+// The numeric values are strings in the YAML file and are parsed when the
+// cluster is validated.  cpusEnabled, memorySizeInGBs and bootStorageSizeInGBs
+// are required for every role that creates nodes; there are no defaults.
+type OdaInfraNodeGroup struct {
+	CPUsEnabled          string `yaml:"cpusEnabled"`
+	MemorySizeInGBs      string `yaml:"memorySizeInGBs"`
+	BootStorageSizeInGBs string `yaml:"bootStorageSizeInGBs"`
+	// DataStorageSizeInGBs is optional; when set it is sent as-is in the create request.
+	DataStorageSizeInGBs string `yaml:"dataStorageSizeInGBs,omitempty"`
+	// SshPublicKeyPath overrides the top-level sshPublicKeyPath for this role.
+	SshPublicKeyPath string `yaml:"sshPublicKeyPath,omitempty"`
+	// VMNetworkIDs lists one pre-existing VM network for each node of this role.
+	VMNetworkIDs []string `yaml:"vmNetworkIds"`
+}
+
+// OdaInfraProvider holds the connection settings plus one node group per role.
+type OdaInfraProvider struct {
+	Auth              string            `yaml:"auth,omitempty"`
+	Profile           string            `yaml:"profile,omitempty"`
+	ServiceEndpoint   string            `yaml:"serviceEndpoint,omitempty"`
+	CompartmentID     string            `yaml:"compartmentId"`
+	InfrastructureID  string            `yaml:"infrastructureId"`
+	ControlPlaneNodes OdaInfraNodeGroup `yaml:"controlPlaneNodes"`
+	WorkerNodes       OdaInfraNodeGroup `yaml:"workerNodes"`
+}
+
 type Providers struct {
-	Libvirt LibvirtProvider `yaml:"libvirt"`
-	Oci     OciProvider     `yaml:"oci"`
-	Byo     ByoProvider     `yaml:"byo"`
-	Olvm    OlvmProvider    `yaml:"olvm"`
+	OdaInfra OdaInfraProvider `yaml:"odainfra"`
+	Libvirt  LibvirtProvider  `yaml:"libvirt"`
+	Oci      OciProvider      `yaml:"oci"`
+	Byo      ByoProvider      `yaml:"byo"`
+	Olvm     OlvmProvider     `yaml:"olvm"`
 }
 
 type Proxy struct {
@@ -329,6 +357,16 @@ func ieu(i uint16, e uint16) uint16 {
 // is returned.
 func iei(i int, e int) int {
 	if e != 0 {
+		return e
+	}
+	return i
+}
+
+// iess is short for "If Else String Slice".  If the second argument is not
+// nil, it is returned, even if it is empty.  Otherwise, the first argument
+// is returned.  This lets an explicit empty list clear a default list.
+func iess(i []string, e []string) []string {
+	if e != nil {
 		return e
 	}
 	return i
@@ -705,15 +743,41 @@ func MergeByoProvider(def *ByoProvider, ovr *ByoProvider) ByoProvider {
 	}
 }
 
+// MergeOdaInfraNodeGroup merges the settings for one role.
+func MergeOdaInfraNodeGroup(def *OdaInfraNodeGroup, ovr *OdaInfraNodeGroup) OdaInfraNodeGroup {
+	return OdaInfraNodeGroup{
+		CPUsEnabled:          ies(def.CPUsEnabled, ovr.CPUsEnabled),
+		MemorySizeInGBs:      ies(def.MemorySizeInGBs, ovr.MemorySizeInGBs),
+		BootStorageSizeInGBs: ies(def.BootStorageSizeInGBs, ovr.BootStorageSizeInGBs),
+		DataStorageSizeInGBs: ies(def.DataStorageSizeInGBs, ovr.DataStorageSizeInGBs),
+		SshPublicKeyPath:     ies(def.SshPublicKeyPath, ovr.SshPublicKeyPath),
+		VMNetworkIDs:         iess(def.VMNetworkIDs, ovr.VMNetworkIDs),
+	}
+}
+
+// MergeOdaInfraProvider merges the connection settings and both node groups.
+func MergeOdaInfraProvider(def *OdaInfraProvider, ovr *OdaInfraProvider) OdaInfraProvider {
+	return OdaInfraProvider{
+		Auth:              ies(def.Auth, ovr.Auth),
+		Profile:           ies(def.Profile, ovr.Profile),
+		ServiceEndpoint:   ies(def.ServiceEndpoint, ovr.ServiceEndpoint),
+		CompartmentID:     ies(def.CompartmentID, ovr.CompartmentID),
+		InfrastructureID:  ies(def.InfrastructureID, ovr.InfrastructureID),
+		ControlPlaneNodes: MergeOdaInfraNodeGroup(&def.ControlPlaneNodes, &ovr.ControlPlaneNodes),
+		WorkerNodes:       MergeOdaInfraNodeGroup(&def.WorkerNodes, &ovr.WorkerNodes),
+	}
+}
+
 // MergeProviders takes two Providers and merges them into a third.
 // The default values for the result come from the first argument.  If a value
 // is set in the second argument, that value takes precedence.
 func MergeProviders(def *Providers, ovr *Providers) Providers {
 	return Providers{
-		Libvirt: MergeLibvirtProvider(&def.Libvirt, &ovr.Libvirt),
-		Oci:     MergeOciProvider(&def.Oci, &ovr.Oci),
-		Byo:     MergeByoProvider(&def.Byo, &ovr.Byo),
-		Olvm:    MergeOlvmProvider(&def.Olvm, &ovr.Olvm),
+		OdaInfra: MergeOdaInfraProvider(&def.OdaInfra, &ovr.OdaInfra),
+		Libvirt:  MergeLibvirtProvider(&def.Libvirt, &ovr.Libvirt),
+		Oci:      MergeOciProvider(&def.Oci, &ovr.Oci),
+		Byo:      MergeByoProvider(&def.Byo, &ovr.Byo),
+		Olvm:     MergeOlvmProvider(&def.Olvm, &ovr.Olvm),
 	}
 }
 
