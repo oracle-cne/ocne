@@ -23,7 +23,6 @@ import (
 	"github.com/oracle-cne/ocne/pkg/k8s/client"
 	log "github.com/sirupsen/logrus"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/util/wait"
 	"k8s.io/client-go/kubernetes"
 )
@@ -248,7 +247,7 @@ func (d *OdaInfraDriver) provisionVM(ctx context.Context, plan *Plan, node Node,
 	return vmCtx.Err()
 }
 
-// waitForControlPlane waits until Kubernetes reports a registered node.
+// waitForControlPlane waits until Kubernetes can discover a Pod registered to a control-plane node.
 func waitForControlPlane(ctx context.Context, kubeconfigPath string) error {
 	config, err := client.GetKubeConfig(kubeconfigPath)
 	if err != nil {
@@ -262,13 +261,13 @@ func waitForControlPlane(ctx context.Context, kubeconfigPath string) error {
 	}
 
 	err = wait.PollUntilContextCancel(ctx, 5*time.Second, true, func(ctx context.Context) (bool, error) {
-		nodes, err := cli.CoreV1().Nodes().List(ctx, metav1.ListOptions{})
+		nodes, err := k8s.GetControlPlaneNodes(cli)
 		if apierrors.IsForbidden(err) || apierrors.IsUnauthorized(err) {
 			return false, err
 		}
 
 		if err != nil {
-			log.WithError(err).Debug("Waiting for Kubernetes to list nodes")
+			log.WithError(err).Debug("Waiting for a control-plane pod and its assigned node to appear in the Kubernetes API")
 			return false, nil
 		}
 
@@ -276,7 +275,7 @@ func waitForControlPlane(ctx context.Context, kubeconfigPath string) error {
 	})
 
 	if err != nil {
-		return fmt.Errorf("wait for control-plane node registration: %w", err)
+		return fmt.Errorf("wait for a control-plane pod and its assigned node: %w", err)
 	}
 
 	return nil
