@@ -44,6 +44,38 @@ type dataCCResponse struct {
 	Body        json.RawMessage `presentIn:"body"`
 }
 
+type ocneClusterDetails struct {
+	CompartmentID     string `json:"compartmentId,omitempty"`
+	ProviderType      string `json:"providerType,omitempty"`
+	DisplayName       string `json:"displayName,omitempty"`
+	KubernetesVersion string `json:"kubernetesVersion,omitempty"`
+	ConsoleURL        string `json:"consoleUrl,omitempty"`
+	clusterNodeDetails
+}
+
+type clusterNodeDetails struct {
+	ControlPlaneNodeCount int       `json:"controlPlaneNodeCount"`
+	WorkerNodeCount       int       `json:"workerNodeCount"`
+	ControlPlaneNodes     []savedVM `json:"controlPlaneNodes"`
+	WorkerNodes           []savedVM `json:"workerNodes"`
+}
+
+type updateOcneClusterDetails struct {
+	*clusterNodeDetails
+	ConsoleURL string `json:"consoleUrl,omitempty"`
+}
+
+type createOcneClusterResponse struct {
+	ocneClusterDetails
+	ID             string                    `json:"id"`
+	LifecycleState string                    `json:"lifecycleState"`
+	TimeCreated    string                    `json:"timeCreated"`
+	TimeUpdated    string                    `json:"timeUpdated"`
+	FreeformTags   map[string]string         `json:"freeformTags,omitempty"`
+	DefinedTags    map[string]map[string]any `json:"definedTags,omitempty"`
+	SystemTags     map[string]map[string]any `json:"systemTags,omitempty"`
+}
+
 func (r dataCCRequest) HTTPRequest(method, path string, _ *common.OCIReadSeekCloser, extraHeaders map[string]string) (http.Request, error) {
 	fields := dataCCRequestFields{ContentType: "application/json"}
 
@@ -238,12 +270,7 @@ func (c *Client) callDataCC(ctx context.Context, request common.OCIRequest, body
 		return response, common.PostProcessServiceError(err, "Baseinfra", raw.operationName, "")
 	}
 
-	// DataCC GETs return 200. VM creation can also return 201. Deletion is
-	// accepted asynchronously and returns no body.
-	status := httpResponse.StatusCode
-	success := status == http.StatusOK || (raw.method == http.MethodPost && status == http.StatusCreated) ||
-		(raw.method == http.MethodDelete && (status == http.StatusAccepted || status == http.StatusNoContent))
-	if !success {
+	if status := httpResponse.StatusCode; status < 200 || status >= 300 {
 		return response, fmt.Errorf("unexpected HTTP %d (request ID %s)", status, httpResponse.Header.Get("opc-request-id"))
 	}
 	if raw.readBody {
@@ -289,8 +316,7 @@ func (c *Client) GetNetwork(ctx context.Context, id string) (VMClusterNetwork, e
 	return network, err
 }
 
-// CreateVM accepts the documented 201 and the 200 observed from deployed DataCC
-// endpoints, each with a VmInstance body. An ID is required for monitoring.
+// CreateVM requires a VmInstance response with an ID for monitoring.
 // All attempts for one create share a retry token.
 func (c *Client) CreateVM(ctx context.Context, payload CreateVMInstancePayload) (CreatedVM, error) {
 	var created CreatedVM
@@ -337,4 +363,87 @@ func (c *Client) DeleteVM(ctx context.Context, id string) error {
 	}
 	_, err := c.request(ctx, "DeleteVmInstance", http.MethodDelete, "/vmInstances/"+url.PathEscape(id), nil, nil, nil)
 	return err
+}
+
+// CreateOcneCluster registers the cluster in DataCC and returns its OCID.
+func (c *Client) CreateOcneCluster(ctx context.Context, compartmentID string, state vmState) (string, error) {
+
+	payload := ocneClusterDetails{clusterNodeDetails: ocneClusterNodeDetails(state)}
+	payload.CompartmentID = compartmentID
+	payload.ProviderType = "ODAINFRA"
+	payload.DisplayName = state.DisplayName
+	payload.KubernetesVersion = state.KubernetesVersion
+
+	body, err := json.Marshal(payload)
+	if err != nil {
+		return "", err
+	}
+
+	var registration createOcneClusterResponse
+	query := url.Values{"isRegisterOnly": {"true"}}
+	if _, err := c.request(ctx, "CreateOcneCluster", http.MethodPost, "/ocneClusters", query, body, &registration); err != nil {
+		return "", err
+	}
+	if registration.ID == "" {
+		return "", errors.New("odainfra: CreateOcneCluster returned no cluster id")
+	}
+
+	return registration.ID, nil
+}
+
+func (c *Client) GetOcneCluster(ctx context.Context, id string) (createOcneClusterResponse, error) {
+	var registration createOcneClusterResponse
+	path, err := ocneClusterPath(id)
+	if err != nil {
+		return registration, err
+	}
+
+	_, err = c.get(ctx, "GetOcneCluster", path, nil, &registration)
+	if err == nil && registration.ID != id {
+		err = fmt.Errorf("odainfra: returned OCNE cluster id %q does not match %q", registration.ID, id)
+	}
+
+	return registration, err
+}
+
+// UpdateOcneCluster updates the OCNE Cluster fields based on the supplied updateOcneClusterDetails.
+func (c *Client) UpdateOcneCluster(ctx context.Context, id string, details updateOcneClusterDetails) error {
+	path, err := ocneClusterPath(id)
+	if err != nil {
+		return err
+	}
+
+	body, err := json.Marshal(details)
+	if err != nil {
+		return err
+	}
+
+	_, err = c.request(ctx, "UpdateOcneCluster", http.MethodPut, path, nil, body, nil)
+	return err
+}
+
+func ocneClusterNodeDetails(state vmState) clusterNodeDetails {
+	return clusterNodeDetails{
+		ControlPlaneNodeCount: len(state.ControlPlaneNodes),
+		WorkerNodeCount:       len(state.WorkerNodes),
+		ControlPlaneNodes:     append([]savedVM{}, state.ControlPlaneNodes...),
+		WorkerNodes:           append([]savedVM{}, state.WorkerNodes...),
+	}
+}
+
+func (c *Client) DeleteOcneCluster(ctx context.Context, id string) error {
+	path, err := ocneClusterPath(id)
+	if err != nil {
+		return err
+	}
+
+	_, err = c.request(ctx, "DeleteOcneCluster", http.MethodDelete, path, nil, nil, nil)
+	return err
+}
+
+func ocneClusterPath(id string) (string, error) {
+	if id == "" || strings.ContainsAny(id, "/?#") {
+		return "", errors.New("odainfra: invalid ocneClusterId")
+	}
+	return "/ocneClusters/" + url.PathEscape(id), nil
 }

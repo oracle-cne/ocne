@@ -9,8 +9,10 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -21,7 +23,9 @@ import (
 	"github.com/oracle-cne/ocne/pkg/constants"
 	"github.com/oracle-cne/ocne/pkg/k8s"
 	"github.com/oracle-cne/ocne/pkg/k8s/client"
+	"github.com/oracle/oci-go-sdk/v65/common"
 	log "github.com/sirupsen/logrus"
+	v1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/util/wait"
@@ -47,6 +51,10 @@ type ProvisioningAPI interface {
 	CreateVM(context.Context, CreateVMInstancePayload) (CreatedVM, error)
 	GetVM(context.Context, string) (VMInstance, error)
 	DeleteVM(context.Context, string) error
+	CreateOcneCluster(context.Context, string, vmState) (string, error)
+	GetOcneCluster(context.Context, string) (createOcneClusterResponse, error)
+	UpdateOcneCluster(context.Context, string, updateOcneClusterDetails) error
+	DeleteOcneCluster(context.Context, string) error
 }
 
 // ProvisionResult is returned even on partial failure. IDs and work-request IDs
@@ -54,19 +62,39 @@ type ProvisioningAPI interface {
 type ProvisionResult struct {
 	KubeconfigPath string
 	APIEndpoint    string
+	OcneClusterID  string
 	VMs            []CreatedVM
 }
 
-// savedVM is one entry of the per-cluster file that delete reads.
+// savedVM is one AppVM of a cluster.
 type savedVM struct {
 	ID          string `json:"id"`
 	DisplayName string `json:"displayName"`
 }
 
+// vmState records the DataCC cluster OCID and the AppVMs created by start and join.
+// It is saved locally and published to Kubernetes as JSON.
+type vmState struct {
+	DisplayName           string    `json:"displayName"`
+	KubernetesVersion     string    `json:"kubernetesVersion"`
+	ClusterID             string    `json:"clusterID,omitempty"`
+	ControlPlaneNodeCount int       `json:"controlPlaneNodeCount"`
+	WorkerNodeCount       int       `json:"workerNodeCount"`
+	ControlPlaneNodes     []savedVM `json:"controlPlaneNodes"`
+	WorkerNodes           []savedVM `json:"workerNodes"`
+}
+
 const (
-	deleteTimeout           = 15 * time.Minute
-	vmTimeout               = 45 * time.Minute
-	controlPlaneInitTimeout = 15 * time.Minute
+	vmSecretNamespace       = constants.OCNESystemNamespace
+	vmSecretTimeout         = 30 * time.Second
+	vmStateSecretNameFormat = "odainfra-%s.json"
+)
+
+const (
+	deleteTimeout              = 15 * time.Minute
+	vmTimeout                  = 45 * time.Minute
+	controlPlaneInitTimeout    = 5 * time.Minute
+	clusterRegistrationTimeout = 5 * time.Minute
 )
 
 // createVMs provisions each VM in order and waits for CP1 initialization
@@ -80,8 +108,12 @@ func (d *OdaInfraDriver) createVMs(ctx context.Context, plan *Plan, initIgnition
 	}
 
 	firstControlPlane := plan.Nodes[0]
-	if err := d.provisionVM(ctx, plan, firstControlPlane, initIgnition, seen, true); err != nil {
+	if err := d.provisionVM(ctx, plan, firstControlPlane, clustertypes.ControlPlaneRole, initIgnition, seen, true); err != nil {
 		return fmt.Errorf("%s: %w", firstControlPlane.Name, err)
+	}
+	d.syncClusterRegistration(ctx, plan.CompartmentID)
+	if err := d.pushVMState(); err != nil {
+		log.WithError(err).Warn("OdaInfra: could not publish the AppVM state to the cluster; will retry")
 	}
 
 	if len(plan.Nodes) > 1 {
@@ -102,6 +134,46 @@ func (d *OdaInfraDriver) createVMs(ctx context.Context, plan *Plan, initIgnition
 	}
 	log.Infof("OdaInfra: all %d AppVMs are ACTIVE", len(d.Result.VMs))
 	log.Infof("OdaInfra: kubeconfig saved to %s", d.Result.KubeconfigPath)
+	return nil
+}
+
+// syncClusterRegistration registers or updates the saved AppVM state in DataCC.
+func (d *OdaInfraDriver) syncClusterRegistration(ctx context.Context, compartmentID string) {
+	state, err := readVMState(d.vmStatePath)
+	if err != nil || (len(state.ControlPlaneNodes) == 0 && len(state.WorkerNodes) == 0) {
+		return
+	}
+
+	ctx, cancel := context.WithTimeout(ctx, clusterRegistrationTimeout)
+	defer cancel()
+
+	clusterID := state.ClusterID
+	if clusterID == "" {
+		clusterID, err := d.api.CreateOcneCluster(ctx, compartmentID, state)
+		if err == nil {
+			d.Result.OcneClusterID = clusterID
+			state.ClusterID = clusterID
+			_ = writeVMState(d.vmStatePath, state)
+		}
+		return
+	}
+	d.Result.OcneClusterID = clusterID
+
+	if err := d.mergeRegisteredVMs(ctx, clusterID, &state); err != nil {
+		return
+	}
+	_ = d.api.UpdateOcneCluster(ctx, clusterID, updateOcneClusterDetails{clusterNodeDetails: new(ocneClusterNodeDetails(state))})
+}
+
+func (d *OdaInfraDriver) mergeRegisteredVMs(ctx context.Context, clusterID string, state *vmState) error {
+	registration, err := d.api.GetOcneCluster(ctx, clusterID)
+	if err != nil {
+		return err
+	}
+	state.merge(vmState{
+		ControlPlaneNodes: registration.ControlPlaneNodes,
+		WorkerNodes:       registration.WorkerNodes,
+	})
 	return nil
 }
 
@@ -158,6 +230,40 @@ func (d *OdaInfraDriver) prepareJoin(ctx context.Context, role clustertypes.Node
 	if err != nil || host == "" || bindPort == 0 {
 		return nil, fmt.Errorf("invalid cluster endpoint %q", endpoint)
 	}
+	if d.Config.VirtualIp != "" && d.Config.VirtualIp != host {
+		return nil, fmt.Errorf("configured virtualIp %s differs from the actual cluster endpoint %s", d.Config.VirtualIp, host)
+	}
+	// An uncached control-plane join must use the running API server's port.
+	// In odainfra the internal balancer is the only mode with a separate listener.
+	if role == clustertypes.ControlPlaneRole {
+		slices, err := cli.DiscoveryV1().EndpointSlices("default").List(ctx, metav1.ListOptions{
+			LabelSelector: "kubernetes.io/service-name=kubernetes",
+		})
+		if err != nil {
+			return nil, fmt.Errorf("read Kubernetes API backend port: %w", err)
+		}
+		var backend uint16
+	findHTTPSPort:
+		for _, slice := range slices.Items {
+			for _, p := range slice.Ports {
+				if p.Name != nil && *p.Name == "https" && p.Port != nil {
+				// Fetches the Kubernetes API server port from the default/kubernetes endpoint slice
+					backend = uint16(*p.Port)
+					break findHTTPSPort
+				}
+			}
+		}
+		if backend == 0 { 
+			return nil, fmt.Errorf("Kubernetes API backend port is unavailable")
+		}
+		if backend != uint16(bindPort) {
+			d.Config.VirtualIp = host
+			d.Config.KubeAPIServerBindPortAlt = backend
+		} else if d.Config.VirtualIp != "" {
+		// When Virtual IP is configured, the backend (Kubernetes API server) port cannot be equal to the bind port
+			return nil, fmt.Errorf("configured virtualIp is not an internal load balancer endpoint")
+		}
+	}
 	d.Result.APIEndpoint = endpoint
 	d.Config.KubeAPIServerBindPort = uint16(bindPort)
 	if d.Config.Registry == "" {
@@ -184,6 +290,9 @@ func (d *OdaInfraDriver) prepareJoin(ctx context.Context, role clustertypes.Node
 	for i, node := range plan.Nodes {
 		ip, _, _ := strings.Cut(node.Network.Address, "/")
 		hostname := strings.ToLower(node.Network.Hostname)
+		if ip == host {
+			return nil, fmt.Errorf("IP %s to be used for VM %s conflicts with the existing cluster API endpoint address", ip, hostname)
+		}
 		if hostnames[hostname] || addresses[ip] {
 			return nil, fmt.Errorf("node %s or IP %s already exists; vmNetworkIds must describe new, distinct VMs", hostname, ip)
 		}
@@ -214,22 +323,23 @@ func (d *OdaInfraDriver) provisionJoiningVMs(ctx context.Context, plan *Plan, st
 			return fmt.Errorf("prepare %s join: %w", node.Name, err)
 		}
 
-		if err := d.provisionVM(ctx, plan, node, ignitionJSON, seen, false); err != nil {
+		if err := d.provisionVM(ctx, plan, node, role, ignitionJSON, seen, false); err != nil {
 			return fmt.Errorf("%s: %w", node.Name, err)
+		}
+		d.syncClusterRegistration(ctx, plan.CompartmentID)
+		if err := d.pushVMState(); err != nil {
+			log.WithError(err).Warn("OdaInfra: could not publish the AppVM state to the cluster; will retry")
 		}
 	}
 	return nil
 }
 
-func (d *OdaInfraDriver) provisionVM(ctx context.Context, plan *Plan, node Node, ignition []byte, seen map[string]bool, waitForInit bool) error {
+func (d *OdaInfraDriver) provisionVM(ctx context.Context, plan *Plan, node Node, role clustertypes.NodeRole, ignition []byte, seen map[string]bool, waitForInit bool) error {
 	payload := buildPayload(plan, node, ignition)
 	vmCtx, cancel := context.WithTimeout(ctx, vmTimeout)
 	defer cancel()
 
-	// Record the VM even when creation or monitoring fails, so delete can clean up.
-	err := createAndMonitor(vmCtx, d.api, payload, d.Result, seen)
-	d.recordVMs()
-	if err != nil {
+	if err := d.createAndMonitor(vmCtx, payload, role, seen); err != nil {
 		return err
 	}
 
@@ -330,29 +440,33 @@ func monitorVM(ctx context.Context, api ProvisioningAPI, vm *CreatedVM) error {
 func provisioningFailure(result *ProvisionResult, err error) (*ProvisionResult, error) {
 	ids := make([]string, 0, len(result.VMs))
 	for _, vm := range result.VMs {
-		ids = append(ids, fmt.Sprintf("%s=%s (work request %s)", vm.DisplayName, vm.ID, vm.WorkRequestID))
+		switch {
+		case vm.ID != "":
+			ids = append(ids, vm.ID)
+		case vm.WorkRequestID != "":
+			ids = append(ids, "work request "+vm.WorkRequestID)
+		}
 	}
 
 	if len(ids) > 0 {
-		err = fmt.Errorf("%w; tracked creation requests: %s", err, strings.Join(ids, ", "))
+		err = fmt.Errorf("%w; tracked IDs: %s", err, strings.Join(ids, ", "))
 	}
 
 	return result, fmt.Errorf("odainfra: provisioning failed: %w", err)
 }
 
-// createAndMonitor creates one VM and waits for ACTIVE within the caller's deadline.
-func createAndMonitor(ctx context.Context, api ProvisioningAPI, payload CreateVMInstancePayload,
-	result *ProvisionResult, seen map[string]bool) error {
+// createAndMonitor records the accepted VM before waiting for ACTIVE.
+func (d *OdaInfraDriver) createAndMonitor(ctx context.Context, payload CreateVMInstancePayload, role clustertypes.NodeRole, seen map[string]bool) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
 
 	log.Infof("OdaInfra: creating %s", payload.DisplayName)
-	created, createErr := api.CreateVM(ctx, payload)
+	created, createErr := d.api.CreateVM(ctx, payload)
 	created.DisplayName = payload.DisplayName
 
 	if created.ID != "" || created.WorkRequestID != "" {
-		result.VMs = append(result.VMs, created)
+		d.Result.VMs = append(d.Result.VMs, created)
 		log.Infof("OdaInfra: %s : Create Submitted", created.DisplayName)
 	}
 
@@ -369,6 +483,10 @@ func createAndMonitor(ctx context.Context, api ProvisioningAPI, payload CreateVM
 	}
 
 	seen[created.ID] = true
+	if err := d.recordVM(created, role); err != nil {
+		return fmt.Errorf("save AppVM state: %w", err)
+	}
+
 	// Fail immediately when POST itself reports a terminal failure. Empty POST
 	// states are allowed because the following GET confirms the actual state.
 	if created.LifecycleState != "" {
@@ -378,7 +496,7 @@ func createAndMonitor(ctx context.Context, api ProvisioningAPI, payload CreateVM
 	}
 
 	// Do not start another VM until this asynchronous creation is ACTIVE.
-	if err := monitorVM(ctx, api, &result.VMs[len(result.VMs)-1]); err != nil {
+	if err := monitorVM(ctx, d.api, &d.Result.VMs[len(d.Result.VMs)-1]); err != nil {
 		return err
 	}
 
@@ -403,62 +521,203 @@ func (d *OdaInfraDriver) joinIgnition(role clustertypes.NodeRole, joinToken stri
 	return ign, nil
 }
 
-// vmStatePath is the per-cluster file listing every AppVM that start and join
-// created. Upstream ocne never reads it, so it is safe next to the shared cache.
+// vmStatePath is the per-cluster file that start and join keep up to date.
+// Upstream ocne never reads it, so it is safe next to the shared cache.
 func vmStatePath(clusterName string) (string, error) {
 	home, err := os.UserHomeDir()
 	if err != nil {
 		return "", err
 	}
-	return filepath.Join(home, constants.UserConfigDir, fmt.Sprintf("odainfra-%s.json", clusterName)), nil
+	return filepath.Join(home, constants.UserConfigDir, fmt.Sprintf(vmStateSecretNameFormat, clusterName)), nil
 }
 
-func readVMState(path string) ([]savedVM, error) {
+// readVMState treats a missing file as an empty state.
+func readVMState(path string) (vmState, error) {
+	var state vmState
 	raw, err := os.ReadFile(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return state, nil
+	}
 	if err != nil {
-		return nil, err
+		return state, err
 	}
-	var vms []savedVM
-	return vms, json.Unmarshal(raw, &vms)
+
+	return state, json.Unmarshal(raw, &state)
 }
 
-// recordVMs saves the VMs created so far, so delete can find them later.
-func (d *OdaInfraDriver) recordVMs() {
-	if err := d.saveVMs(); err != nil {
-		log.WithError(err).Warn("OdaInfra: could not record AppVM IDs; delete will not find them")
-	}
-}
-
-// saveVMs appends VMs created by this run to the state file, skipping known IDs.
-func (d *OdaInfraDriver) saveVMs() error {
-	vms, err := readVMState(d.vmStatePath)
-	if err != nil && !errors.Is(err, os.ErrNotExist) {
+func writeVMState(path string, state vmState) error {
+	state.ControlPlaneNodes = append([]savedVM{}, state.ControlPlaneNodes...)
+	state.WorkerNodes = append([]savedVM{}, state.WorkerNodes...)
+	state.ControlPlaneNodeCount = len(state.ControlPlaneNodes)
+	state.WorkerNodeCount = len(state.WorkerNodes)
+	raw, err := json.MarshalIndent(state, "", "  ")
+	if err != nil {
 		return err
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+		return err
+	}
+	return os.WriteFile(path, raw, 0600)
+}
+
+// vms lists every AppVM in the state, workers first, so delete removes
+// them before the control plane.
+func (s vmState) vms() []savedVM {
+	return append(append([]savedVM{}, s.WorkerNodes...), s.ControlPlaneNodes...)
+}
+
+// merge adds the VMs of other that s does not know by ID, and fills in any
+// detail s is missing. Existing entries are never changed or removed.
+func (s *vmState) merge(other vmState) {
+	if s.DisplayName == "" {
+		s.DisplayName = other.DisplayName
+	}
+	if s.KubernetesVersion == "" {
+		s.KubernetesVersion = other.KubernetesVersion
+	}
+	if s.ClusterID == "" {
+		s.ClusterID = other.ClusterID
 	}
 	known := map[string]bool{}
-	for _, vm := range vms {
+	for _, vm := range s.vms() {
 		known[vm.ID] = true
 	}
-	for _, vm := range d.Result.VMs {
-		if vm.ID != "" && !known[vm.ID] {
-			vms = append(vms, savedVM{ID: vm.ID, DisplayName: vm.DisplayName})
+	add := func(vms, extra []savedVM) []savedVM {
+		for _, vm := range extra {
+			if vm.ID != "" && !known[vm.ID] {
+				known[vm.ID] = true
+				vms = append(vms, vm)
+			}
 		}
+		return vms
 	}
-	raw, err := json.MarshalIndent(vms, "", "  ")
+	s.ControlPlaneNodes = add(s.ControlPlaneNodes, other.ControlPlaneNodes)
+	s.WorkerNodes = add(s.WorkerNodes, other.WorkerNodes)
+}
+
+// recordVM saves a VM that was just created, so delete can find it later.
+func (d *OdaInfraDriver) recordVM(vm CreatedVM, role clustertypes.NodeRole) error {
+	state, err := readVMState(d.vmStatePath)
 	if err != nil {
 		return err
 	}
-	if err := os.MkdirAll(filepath.Dir(d.vmStatePath), 0700); err != nil {
-		return err
+	created := vmState{
+		DisplayName:       d.Name,
+		KubernetesVersion: d.Config.KubeVersion,
+		ClusterID:         d.Result.OcneClusterID,
 	}
-	return os.WriteFile(d.vmStatePath, raw, 0600)
+	saved := []savedVM{{ID: vm.ID, DisplayName: vm.DisplayName}}
+	if role == clustertypes.ControlPlaneRole {
+		created.ControlPlaneNodes = saved
+	} else {
+		created.WorkerNodes = saved
+	}
+	state.merge(created)
+	return writeVMState(d.vmStatePath, state)
 }
 
-// deleteVMs deletes each VM in order and waits for it to disappear. Each VM
-// gets its own 15-minute deadline; the first VM that is still present after
-// that fails the delete.
+// pushVMState publishes the state file to the cluster, replacing any secret
+// that is already there. The file is left in place.
+func (d *OdaInfraDriver) pushVMState() error {
+	raw, err := os.ReadFile(d.vmStatePath)
+	if err != nil {
+		return fmt.Errorf("read AppVM state: %w", err)
+	}
+
+	config, err := client.GetKubeConfig(d.KubeconfigPath)
+	if err != nil {
+		return err
+	}
+
+	config.Timeout = vmSecretTimeout
+	cli, err := kubernetes.NewForConfig(config)
+	if err != nil {
+		return err
+	}
+
+	if err := k8s.CreateNamespaceIfNotExists(cli, vmSecretNamespace); err != nil {
+		return err
+	}
+
+	// The secret and its key are both named after the local file.
+	secretName := filepath.Base(d.vmStatePath)
+
+	secret := &v1.Secret{
+		ObjectMeta: metav1.ObjectMeta{Name: secretName, Namespace: vmSecretNamespace},
+		Type:       v1.SecretTypeOpaque,
+		Data:       map[string][]byte{secretName: raw},
+	}
+
+	_, err = cli.CoreV1().Secrets(vmSecretNamespace).Update(context.Background(), secret, metav1.UpdateOptions{})
+	if apierrors.IsNotFound(err) {
+		err = k8s.CreateSecret(cli, vmSecretNamespace, secret)
+	}
+	if err != nil {
+		return fmt.Errorf("publish AppVM state to secret %s/%s: %w", vmSecretNamespace, secretName, err)
+	}
+
+	return nil
+}
+
+// pullVMState fills in AppVMs and the OCID missing from the local state.
+// A cluster without the secret leaves the file as it is.
+func (d *OdaInfraDriver) pullVMState() error {
+	config, err := client.GetKubeConfig(d.KubeconfigPath)
+	if err != nil {
+		return err
+	}
+
+	config.Timeout = vmSecretTimeout
+	cli, err := kubernetes.NewForConfig(config)
+	if err != nil {
+		return err
+	}
+
+	secretName := filepath.Base(d.vmStatePath)
+	secret, err := k8s.GetSecret(cli, vmSecretNamespace, secretName)
+	if apierrors.IsNotFound(err) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("read AppVM state from secret %s/%s: %w", vmSecretNamespace, secretName, err)
+	}
+
+	var remote vmState
+	if err := json.Unmarshal(secret.Data[secretName], &remote); err != nil {
+		return fmt.Errorf("parse AppVM state in secret %s/%s: %w", vmSecretNamespace, secretName, err)
+	}
+
+	local, err := readVMState(d.vmStatePath)
+	if err != nil {
+		return fmt.Errorf("read AppVM state: %w", err)
+	}
+
+	local.merge(remote)
+
+	return writeVMState(d.vmStatePath, local)
+}
+
+// deleteVMs deletes workers, then control planes, keeping the bootstrap
+// control plane until last. It waits up to 15 minutes for each VM to disappear.
 func (d *OdaInfraDriver) deleteVMs(ctx context.Context, vms []savedVM) error {
+	bootstrapName := nodeDisplayName(d.Name, clustertypes.ControlPlaneRole, 1)
+	for i, vm := range vms {
+		if vm.DisplayName == bootstrapName {
+			vms = append(slices.Delete(vms, i, i+1), vm)
+			break
+		}
+	}
+
 	log.Infof("OdaInfra: deleting %d AppVMs sequentially", len(vms))
+	var clusterID string
+	if d.Result != nil {
+		clusterID = d.Result.OcneClusterID
+	}
+
+	var remaining []savedVM
+	registrationChecked := false
+	deleted := make(map[string]bool)
+
 	for _, vm := range vms {
 		if err := ctx.Err(); err != nil {
 			return err
@@ -469,23 +728,72 @@ func (d *OdaInfraDriver) deleteVMs(ctx context.Context, vms []savedVM) error {
 		if err != nil {
 			return fmt.Errorf("delete %s (%s): %w", vm.DisplayName, vm.ID, err)
 		}
+
+		if clusterID != "" {
+			deleted[vm.ID] = true
+			pending, err := d.removeDeletedVMsFromRegistration(ctx, clusterID, deleted)
+			if err != nil && !errors.Is(err, errNotFound) {
+				return err
+			}
+			registrationChecked = err == nil
+			if registrationChecked {
+				remaining = pending
+			}
+		}
+	}
+
+	for _, vm := range remaining {
+		if !deleted[vm.ID] {
+			return fmt.Errorf("odainfra: cleanup incomplete for registered AppVM %s", vm.ID)
+		}
+	}
+	if registrationChecked {
+		return d.deleteClusterRegistration(ctx, clusterID)
+	}
+
+	return nil
+}
+
+func (d *OdaInfraDriver) deleteClusterRegistration(ctx context.Context, clusterID string) error {
+	ctx, cancel := context.WithTimeout(ctx, clusterRegistrationTimeout)
+	defer cancel()
+
+	if err := d.api.DeleteOcneCluster(ctx, clusterID); err != nil && !errors.Is(err, errNotFound) {
+		return fmt.Errorf("delete cluster registration: %w", err)
 	}
 	return nil
+}
+
+// removeDeletedVMsFromRegistration returns the registered VMs that still need confirmation.
+func (d *OdaInfraDriver) removeDeletedVMsFromRegistration(ctx context.Context, clusterID string, deleted map[string]bool) ([]savedVM, error) {
+	ctx, cancel := context.WithTimeout(ctx, clusterRegistrationTimeout)
+	defer cancel()
+
+	registration, err := d.api.GetOcneCluster(ctx, clusterID)
+	if err != nil {
+		return nil, fmt.Errorf("read cluster registration: %w", err)
+	}
+
+	wasDeleted := func(vm savedVM) bool { return deleted[vm.ID] }
+
+	state := vmState{
+		ControlPlaneNodes: slices.DeleteFunc(registration.ControlPlaneNodes, wasDeleted),
+		WorkerNodes:       slices.DeleteFunc(registration.WorkerNodes, wasDeleted),
+	}
+
+	if len(state.ControlPlaneNodes) != len(registration.ControlPlaneNodes) || len(state.WorkerNodes) != len(registration.WorkerNodes) {
+		if err := d.api.UpdateOcneCluster(ctx, clusterID, updateOcneClusterDetails{clusterNodeDetails: new(ocneClusterNodeDetails(state))}); err != nil {
+			return nil, fmt.Errorf("update cluster registration: %w", err)
+		}
+	}
+
+	return state.vms(), nil
 }
 
 // deleteAndMonitor requests deletion of one VM and waits until it is gone.
 func deleteAndMonitor(ctx context.Context, api ProvisioningAPI, vm savedVM) error {
 	log.Infof("OdaInfra: %s : Deleting", vm.DisplayName)
-	if err := api.DeleteVM(ctx, vm.ID); err != nil {
-		if errors.Is(err, errNotFound) {
-			return nil
-		}
-		return err
-	}
-
-	// Poll immediately, then wait 10 seconds between completed requests.
-	delay := wait.Backoff{Duration: 10 * time.Second}.DelayFunc()
-	return delay.Until(ctx, true, true, func(ctx context.Context) (bool, error) {
+	isDeleted := func(ctx context.Context) (bool, error) {
 		current, err := api.GetVM(ctx, vm.ID)
 		if errors.Is(err, errNotFound) {
 			return true, nil
@@ -494,5 +802,30 @@ func deleteAndMonitor(ctx context.Context, api ProvisioningAPI, vm savedVM) erro
 			return false, err
 		}
 		return current.LifecycleState == "DELETED", nil
-	})
+	}
+	if err := api.DeleteVM(ctx, vm.ID); err != nil {
+		if errors.Is(err, errNotFound) {
+			return nil
+		}
+		var serviceErr common.ServiceError
+		if !errors.As(err, &serviceErr) || serviceErr.GetHTTPStatusCode() != http.StatusConflict {
+			return err
+		}
+
+		current, lookupErr := api.GetVM(ctx, vm.ID)
+		switch {
+		case errors.Is(lookupErr, errNotFound):
+			return nil
+		case lookupErr != nil:
+			return err
+		case current.LifecycleState == "DELETED":
+			return nil
+		case current.LifecycleState != "DELETING":
+			return err
+		}
+	}
+
+	// Poll immediately, then wait 10 seconds between completed requests.
+	delay := wait.Backoff{Duration: 10 * time.Second}.DelayFunc()
+	return delay.Until(ctx, true, true, isDeleted)
 }

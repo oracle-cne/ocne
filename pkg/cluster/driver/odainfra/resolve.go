@@ -10,6 +10,7 @@ import (
 	"context"
 	"fmt"
 	"net"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -353,6 +354,10 @@ func nodeDisplayName(clusterName string, role clustertypes.NodeRole, number int)
 
 func resolveNodes(ctx context.Context, cc *types.ClusterConfig, api LookupAPI) ([]Node, error) {
 	infrastructureID := cc.Providers.OdaInfra.InfrastructureID
+	vip, err := netip.ParseAddr(cc.VirtualIp)
+	if cc.VirtualIp != "" && (err != nil || !vip.Is4() || !vip.IsGlobalUnicast()) {
+		return nil, fmt.Errorf("odainfra: cluster virtualIp %q must be a unicast IPv4 address", cc.VirtualIp)
+	}
 	var nodes []Node
 	hostnames, addresses := map[string]bool{}, map[string]bool{}
 
@@ -381,6 +386,25 @@ func resolveNodes(ctx context.Context, cc *types.ClusterConfig, api LookupAPI) (
 			network, err := resolveNetwork(remote, infrastructureID)
 			if err != nil {
 				return nil, fmt.Errorf("odainfra: network %s: %w", id, err)
+			}
+
+			if vip.IsValid() {
+				nodeIPCIDR, _ := netip.ParsePrefix(network.Address) // validated by resolveNetwork
+				if vip == nodeIPCIDR.Addr() {
+					return nil, fmt.Errorf("odainfra: cluster virtualIp %s matches the IP selected for the new VM", vip)
+				}
+				if cc.VirtualIp == network.Gateway {
+					return nil, fmt.Errorf("odainfra: cluster virtualIp %s matches the CLIENT gateway for VM IP %s", vip, nodeIPCIDR.Addr())
+				}
+				if g.Role == clustertypes.ControlPlaneRole {
+					subnet := nodeIPCIDR.Masked()
+					if !subnet.Contains(vip) {
+						return nil, fmt.Errorf("odainfra: cluster virtualIp %s is outside subnet %s for new control-plane VM IP %s", vip, subnet, nodeIPCIDR.Addr())
+					}
+					if vip == subnet.Addr() || !subnet.Contains(vip.Next()) {
+						return nil, fmt.Errorf("odainfra: cluster virtualIp %s is a reserved network or broadcast address in subnet %s for new control-plane VM IP %s", vip, subnet, nodeIPCIDR.Addr())
+					}
+				}
 			}
 
 			hostname := strings.ToLower(network.Hostname)
